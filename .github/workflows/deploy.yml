@@ -31,6 +31,20 @@ jobs:
           # gitleaks reads the history, not just the tip.
           fetch-depth: 0
 
+      # Models, art and textures are Git LFS files; without them the tests load pointer files and
+      # Pages would serve them. The objects are cached by their IDs to spare the LFS bandwidth quota.
+      - name: List LFS objects
+        run: git lfs ls-files --long | cut -d ' ' -f1 | sort > .lfs-ids
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .git/lfs
+          key: lfs-${{ hashFiles('.lfs-ids') }}
+          restore-keys: lfs-
+      - name: Pull LFS objects
+        run: |
+          rm .lfs-ids
+          git lfs pull
+
       # Every tool version comes from mise.toml, so CI runs what a developer runs.
       - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
 
