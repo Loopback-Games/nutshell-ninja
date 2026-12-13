@@ -60,7 +60,14 @@ export class Fx {
   private seed = 1;
   readonly shakeOffset = new Vector3();
 
-  constructor(private readonly parent: Object3D) {}
+  constructor(
+    private readonly parent: Object3D,
+    private readonly particleMul = 1,
+  ) {}
+
+  private count(n: number): number {
+    return Math.max(1, Math.round(n * this.particleMul));
+  }
 
   spawn(e: SimEvent): void {
     if (e.type === 'hit') {
@@ -148,7 +155,7 @@ export class Fx {
   }
 
   private streaks(x: number, y: number, n: number): void {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < this.count(n); i++) {
       const a = this.rand() * Math.PI * 2;
       const sp = 4 + this.rand() * 4;
       const s = this.sprite('#ffd36b');
@@ -165,7 +172,7 @@ export class Fx {
   }
 
   private chips(x: number, y: number, n: number): void {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < this.count(n); i++) {
       const m = this.chipMats[Math.floor(this.rand() * this.chipMats.length)];
       const c = new Mesh(this.chipGeo, m);
       c.position.set(x, y, 0.1 + (this.rand() - 0.5) * 0.3);

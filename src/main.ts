@@ -1,12 +1,4 @@
-import {
-  Color,
-  DirectionalLight,
-  Fog,
-  HemisphereLight,
-  PerspectiveCamera,
-  Scene,
-  Vector2,
-} from 'three';
+import { Color, PerspectiveCamera, Scene, SkinnedMesh, Vector2 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { InputSampler } from './input/sampler';
 import { sandbox } from './levels/sandbox';
@@ -19,11 +11,17 @@ import { EnemyViews } from './view/enemies';
 import { Fx } from './view/fx';
 import { HAZEL_CLIPS } from './view/clip-map';
 import { buildGraybox } from './view/graybox';
+import { createLighting } from './view/lighting';
+import { stylizeTree } from './view/materials';
+import { addOutline } from './view/outline';
+import { PerfOverlay, rendererName } from './view/perf';
+import { PostStack } from './view/post';
+import { isPreset, presetForRenderer, QUALITY } from './view/quality';
 import { createRenderer } from './view/renderer';
 
 declare global {
   interface Window {
-    __nn?: { sim: Sim };
+    __nn?: { sim: Sim; preset: string; gpu: string };
   }
 }
 
@@ -31,37 +29,42 @@ async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('missing #game canvas');
   const renderer = createRenderer(canvas);
+  const params = new URLSearchParams(window.location.search);
+  const gpu = rendererName(renderer);
+  const asked = params.get('quality');
+  const preset = isPreset(asked) ? asked : presetForRenderer(gpu);
+  const quality = { ...QUALITY[preset] };
+  // Dev knobs for perf work: ?gtao=off|half|full&bloom=…&outlines=off override the preset.
+  for (const k of ['gtao', 'bloom'] as const) {
+    const v = params.get(k);
+    if (v === 'off' || v === 'half' || v === 'full') quality[k] = v;
+  }
+  if (params.get('outlines') === 'off') quality.outlines = false;
   const scene = new Scene();
-  scene.background = new Color('#a9d3c0');
-  scene.fog = new Fog('#a9d3c0', 30, 80);
   const camera = new PerspectiveCamera(30, 1, 0.1, 300);
   const sideCam = new SideCamera(camera);
-
-  scene.add(new HemisphereLight('#9cc8ff', '#5a4a32', 0.9));
-  const sun = new DirectionalLight('#ffd9a8', 2.6);
-  sun.position.set(-6, 12, 8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, {
-    left: -14,
-    right: 14,
-    top: 10,
-    bottom: -10,
-    near: 0.5,
-    far: 60,
-  });
-  sun.shadow.bias = -0.0005;
-  scene.add(sun, sun.target);
+  const lights = createLighting(scene, quality);
+  const post = new PostStack(renderer, scene, camera, quality);
+  const ui = document.querySelector<HTMLElement>('#ui');
+  const perf = params.has('perf') && ui ? new PerfOverlay(ui, gpu, preset) : null;
 
   const sim = new Sim(sandbox, 'normal', 1);
   scene.add(buildGraybox(sandbox.colliders));
 
   const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/hazel.glb`);
   const hazel = new CharacterView(gltf, HAZEL_CLIPS);
+  stylizeTree(hazel.root, { rimStrength: 0.45, rimColor: new Color('#ffe2b8') });
+  if (quality.outlines) {
+    const skinned: SkinnedMesh[] = [];
+    gltf.scene.traverse((o) => {
+      if (o instanceof SkinnedMesh) skinned.push(o);
+    });
+    for (const m of skinned) addOutline(m, 0.008);
+  }
   scene.add(hazel.root);
 
-  const enemies = new EnemyViews(scene);
-  const fx = new Fx(scene);
+  const enemies = new EnemyViews(scene, quality.outlines);
+  const fx = new Fx(scene, quality.particleMul);
   enemies.afterStep(sim);
 
   const input = new InputSampler(window, () => navigator.getGamepads());
@@ -96,16 +99,14 @@ async function boot(): Promise<void> {
         alpha,
         sim.hitstop > 0 ? 0 : sim.slowmoTicks > 0 ? frameDt / 2 : frameDt,
       );
-      sun.position.set(x - 6, y + 12, 8);
-      sun.target.position.set(x, y, 0);
+      lights.follow(camera.position.x, y);
     },
   );
 
   function resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(w, h, false);
+    post.setSize(w, h, Math.min(window.devicePixelRatio, 2));
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -121,9 +122,10 @@ async function boot(): Promise<void> {
     // Impact freeze holds the pose too.
     hazel.update(sim.hitstop > 0 ? 0 : frameDt);
     fx.update(frameDt);
-    renderer.render(scene, camera);
+    post.render();
+    perf?.push(frameDt * 1000);
   });
-  window.__nn = { sim };
+  window.__nn = { sim, preset, gpu };
   document.body.dataset.ready = 'true';
 }
 

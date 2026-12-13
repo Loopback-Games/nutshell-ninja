@@ -1,0 +1,75 @@
+import {
+  BoxGeometry,
+  DirectionalLight,
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  Scene,
+  WebGLRenderer,
+} from 'three';
+import { afterEach, describe, expect, it } from 'vitest';
+import { applyStylized } from '../src/view/materials';
+import { addOutline } from '../src/view/outline';
+import { PostStack } from '../src/view/post';
+import { QUALITY } from '../src/view/quality';
+
+let renderer: WebGLRenderer | null = null;
+afterEach(() => {
+  renderer?.dispose();
+  renderer = null;
+});
+
+function setup() {
+  const canvas = document.createElement('canvas');
+  renderer = new WebGLRenderer({ canvas });
+  const scene = new Scene();
+  const cam = new PerspectiveCamera(30, 4 / 3, 0.1, 100);
+  cam.position.set(0, 0, 5);
+  scene.add(new DirectionalLight('#ffffff', 2));
+  return { r: renderer, scene, cam };
+}
+
+describe('PostStack', () => {
+  it('post resizes once', () => {
+    const { r, scene, cam } = setup();
+    const post = new PostStack(r, scene, cam, QUALITY.medium);
+    post.setSize(800, 600, 2);
+    expect(post.targetSize()).toEqual({ width: 1200, height: 900 });
+    post.setSize(800, 600, 2);
+    expect(post.targetSize()).toEqual({ width: 1200, height: 900 });
+    post.render();
+    expect(r.getContext().getError()).toBe(0);
+    post.dispose();
+  });
+
+  it('renders every preset without GL errors', () => {
+    for (const q of Object.values(QUALITY)) {
+      const { r, scene, cam } = setup();
+      scene.add(new Mesh(new BoxGeometry(), new MeshStandardMaterial()));
+      const post = new PostStack(r, scene, cam, q);
+      post.setSize(320, 240, 1);
+      post.render();
+      expect(r.getContext().getError()).toBe(0);
+      post.dispose();
+      r.dispose();
+    }
+  });
+});
+
+describe('stylized materials', () => {
+  it('stylized material compiles', () => {
+    const { r, scene, cam } = setup();
+    const m = new MeshStandardMaterial({ color: '#c06030' });
+    applyStylized(m);
+    const mesh = new Mesh(new BoxGeometry(), m);
+    scene.add(mesh);
+    addOutline(mesh);
+    r.render(scene, cam);
+    const programs = r.info.programs ?? [];
+    expect(programs.some((p) => p.cacheKey.includes('stylized'))).toBe(true);
+    expect(programs.every((p) => !('diagnostics' in p) || p.diagnostics === undefined)).toBe(
+      true,
+    );
+    expect(r.getContext().getError()).toBe(0);
+  });
+});

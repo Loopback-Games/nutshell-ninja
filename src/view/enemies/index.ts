@@ -15,7 +15,10 @@ interface Tracked {
 export class EnemyViews {
   private readonly tracked = new Map<number, Tracked>();
 
-  constructor(private readonly parent: Object3D) {}
+  constructor(
+    private readonly parent: Object3D,
+    private readonly outlines: boolean,
+  ) {}
 
   /** Call after each sim step. */
   afterStep(sim: Sim): void {
@@ -25,7 +28,7 @@ export class EnemyViews {
       let t = this.tracked.get(a.id);
       if (!t) {
         if (!(a instanceof Beetle)) continue;
-        const view = new BeetleView(a.id * 7919);
+        const view = new BeetleView(a.id * 7919, this.outlines);
         this.parent.add(view.root);
         t = { view, prevX: a.body.x, prevY: a.body.y, currX: a.body.x, currY: a.body.y };
         this.tracked.set(a.id, t);

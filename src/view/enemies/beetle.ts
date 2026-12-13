@@ -14,6 +14,8 @@ import {
 } from 'three';
 import type { Beetle } from '../../sim/enemies/beetle';
 import { Rng } from '../../sim/rng';
+import { stylizeTree } from '../materials';
+import { addOutline } from '../outline';
 
 const LEG_SIDES = [-1, 1] as const;
 const LEG_X = [0.2, 0, -0.2] as const;
@@ -26,6 +28,8 @@ interface BeetleRig {
   legs: Group[];
   antennae: Group[];
   materials: Array<MeshStandardMaterial | MeshPhysicalMaterial>;
+  /** The big shapes worth an outline. */
+  outlined: Mesh[];
 }
 
 const rigs = new WeakMap<Object3D, BeetleRig>();
@@ -50,15 +54,13 @@ export function makeBeetleMesh(rng: Rng): Object3D {
   root.add(pivot);
 
   const shell = new MeshPhysicalMaterial({
-    color: shade('#4a2f1c', rng, 0.15),
-    roughness: 0.32,
-    metalness: 0.1,
+    color: shade('#5b2f14', rng, 0.15),
+    roughness: 0.38,
+    metalness: 0,
     clearcoat: 1,
     clearcoatRoughness: 0.12,
     iridescence: 0.3,
-    iridescenceIOR: 1.6,
-    sheen: 0.4,
-    sheenColor: new Color('#5d8f4a'),
+    iridescenceIOR: 1.4,
   });
   const belly = new MeshStandardMaterial({ color: shade('#8a5a34', rng, 0.1), roughness: 0.7 });
   const dark = new MeshStandardMaterial({ color: '#24170f', roughness: 0.55 });
@@ -85,13 +87,13 @@ export function makeBeetleMesh(rng: Rng): Object3D {
   const seamArc = new Mesh(
     new TubeGeometry(
       new CatmullRomCurve3([
-        new Vector3(0.24, 0.24, 0),
-        new Vector3(0.05, 0.325, 0),
-        new Vector3(-0.2, 0.27, 0),
-        new Vector3(-0.38, 0.1, 0),
+        new Vector3(0.24, 0.25, 0),
+        new Vector3(0.05, 0.31, 0),
+        new Vector3(-0.2, 0.272, 0),
+        new Vector3(-0.38, 0.105, 0),
       ]),
       20,
-      0.012,
+      0.009,
       6,
     ),
     dark,
@@ -162,6 +164,7 @@ export function makeBeetleMesh(rng: Rng): Object3D {
     legs,
     antennae,
     materials: [shell, belly, dark],
+    outlined: [dome, under, head, ...eyes],
   });
   return root;
 }
@@ -178,11 +181,13 @@ export class BeetleView {
   private yaw = 0;
   private koScale = 1;
 
-  constructor(seed: number) {
+  constructor(seed: number, outlines = true) {
     this.root = makeBeetleMesh(new Rng(seed));
     const rig = rigs.get(this.root);
     if (!rig) throw new Error('beetle rig missing');
     this.rig = rig;
+    stylizeTree(this.root, { rimStrength: 0.2, rimColor: new Color('#ffd9a8') });
+    if (outlines) for (const m of rig.outlined) addOutline(m, 0.012);
   }
 
   /** White for three rendered frames. */
