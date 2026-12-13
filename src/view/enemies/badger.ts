@@ -1,18 +1,19 @@
 import {
-  AnimationMixer,
   CapsuleGeometry,
   ConeGeometry,
   Group,
-  LoopRepeat,
   Mesh,
   MeshStandardMaterial,
+  SkinnedMesh,
   SphereGeometry,
   TorusGeometry,
-  type AnimationAction,
   type Object3D,
 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { BadgerState } from '../../sim/boss/badger';
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { BADGER, type BadgerState } from '../../sim/boss/badger';
+import { SIM_HZ } from '../../sim/loop';
+import { CharacterView } from '../character';
+import type { ClipRange } from '../clip-map';
 import { Rng } from '../../sim/rng';
 import { stylizeTree } from '../materials';
 import { addOutline } from '../outline';
@@ -31,11 +32,46 @@ export const BADGER_KEYS = [
   'stagger',
   'roar',
   'ko',
+  'recover',
 ] as const;
 export type BadgerKey = (typeof BADGER_KEYS)[number];
 
-/** Clip names in badger.glb for each pose; filled in when the studio model arrives. */
-export const BADGER_CLIPS: Partial<Record<BadgerKey, string>> = {};
+/**
+ * Slices of badger.glb's clips for each pose, chosen from side-view frame sheets
+ * (tools/blender/render_clips.py). One-shot poses are stretched to the sim state's length, so
+ * the strike lands when the hitbox does.
+ */
+export const BADGER_CLIPS: Record<BadgerKey, ClipRange> = {
+  idle: { clip: 'idle', from: 0, to: 15.3, loop: true },
+  walk: { clip: 'walk', from: 0, to: 2.33, loop: true },
+  // Leans in, arms back: the charge tell.
+  windup: { clip: 'angry_02', from: 0.3, to: 1.0, loop: false },
+  charge: { clip: 'run', from: 0, to: 1.25, loop: true },
+  stun: { clip: 'hit_to_head', from: 0.1, to: 1.1, loop: false },
+  // Both arms climb overhead for the slam.
+  slamWindup: { clip: 'slash', from: 0.6, to: 1.8, loop: false },
+  air: { clip: 'slash', from: 1.8, to: 2.0, loop: false, pin: 'xyz' },
+  recover: { clip: 'slash', from: 2.35, to: 3.6, loop: false },
+  tell: { clip: 'box_01', from: 0.15, to: 0.5, loop: false },
+  claw: { clip: 'box_01', from: 0.5, to: 0.9, loop: false },
+  // A dazed, swaying slump: the opening after a parry.
+  stagger: { clip: 'defeat_02', from: 1.5, to: 7.0, loop: true },
+  roar: { clip: 'angry_01', from: 1.2, to: 2.4, loop: false },
+  ko: { clip: 'defeat_03', from: 0.5, to: 4.2, loop: false },
+};
+
+/** How long each one-shot pose plays, in seconds: the sim state it shows. */
+const POSE_SECONDS: Partial<Record<BadgerKey, number>> = {
+  windup: BADGER.chargeWindupTicks / SIM_HZ,
+  stun: BADGER.wallStunTicks / SIM_HZ,
+  slamWindup: BADGER.slamWindupTicks / SIM_HZ,
+  recover: BADGER.recoverTicks / SIM_HZ,
+  tell: BADGER.clawTellTicks / SIM_HZ,
+  claw: (BADGER.clawActiveTicks + BADGER.clawRecoverTicks) / SIM_HZ,
+  roar: BADGER.roarTicks / SIM_HZ,
+  // Flat on the ground well inside the victory pause.
+  ko: 2.4,
+};
 
 export interface BadgerView {
   root: Object3D;
@@ -70,6 +106,8 @@ export function badgerKey(state: BadgerState, vx: number): BadgerKey {
       return 'roar';
     case 'ko':
       return 'ko';
+    case 'recover':
+      return 'recover';
     default:
       return 'idle';
   }
@@ -81,7 +119,7 @@ const WHITE = '#f1ede4';
 const BRAMBLE = '#4c3a2a';
 const THORN = '#dcc6a2';
 /** A little bigger than the sim body: bosses read better a touch oversized. */
-const DRAW_SCALE = 1.1;
+export const BADGER_DRAW_SCALE = 1.1;
 
 interface Pose {
   lean: number;
@@ -249,7 +287,7 @@ class PlaceholderBadger implements BadgerView {
     tail.position.set(-0.5, 0.05, 0);
     this.pivot.add(tail);
 
-    this.root.scale.setScalar(DRAW_SCALE);
+    this.root.scale.setScalar(BADGER_DRAW_SCALE);
     stylizeTree(this.root, { rimStrength: 0.4 });
     if (outlines) for (const m of big) addOutline(m, 0.012);
   }
@@ -400,52 +438,63 @@ export function makeBadgerPlaceholder(outlines: boolean): BadgerView {
   return new PlaceholderBadger(outlines);
 }
 
-/** badger.glb driven by BADGER_CLIPS. Unverified until the studio model arrives. */
-class ModelBadger implements BadgerView {
-  readonly root = new Group();
-  private readonly mixer: AnimationMixer;
-  private readonly actions = new Map<string, AnimationAction>();
-  private current: AnimationAction | null = null;
+const FLASH_SECONDS = 0.08;
+/** Hit flash and outline sizes are in model units, before the boss scale. */
+const MODEL_OUTLINE = 0.006;
 
-  constructor(scene: Object3D, clips: ReadonlyArray<import('three').AnimationClip>) {
-    this.root.add(scene);
-    this.mixer = new AnimationMixer(scene);
-    for (const c of clips) this.actions.set(c.name, this.mixer.clipAction(c));
+/** badger.glb on screen: clip slices from BADGER_CLIPS, scaled to boss size. */
+class ModelBadger implements BadgerView {
+  private readonly view: CharacterView<BadgerKey>;
+  private readonly materials: MeshStandardMaterial[] = [];
+  private flashLeft = 0;
+
+  constructor(gltf: GLTF, outlines: boolean) {
+    // The studio model is one unit tall; the root's scale belongs to the squash, so size the scene.
+    gltf.scene.scale.setScalar(BADGER.height * BADGER_DRAW_SCALE);
+    this.view = new CharacterView(gltf, BADGER_CLIPS, { towardCamera: 0.35 });
+    stylizeTree(gltf.scene, { rimStrength: 0.4 });
+    gltf.scene.traverse((o) => {
+      if (!(o instanceof SkinnedMesh)) return;
+      if (o.material instanceof MeshStandardMaterial) this.materials.push(o.material);
+      if (outlines) addOutline(o, MODEL_OUTLINE);
+    });
+  }
+
+  get root(): Object3D {
+    return this.view.root;
   }
 
   play(key: BadgerKey): void {
-    const name = BADGER_CLIPS[key] ?? BADGER_CLIPS.idle;
-    const next = name ? this.actions.get(name) : undefined;
-    if (!next || next === this.current) return;
-    next.reset().setLoop(LoopRepeat, Infinity).play();
-    if (this.current) next.crossFadeFrom(this.current, 0.15, false);
-    this.current = next;
+    const sec = POSE_SECONDS[key];
+    this.view.play(key, sec ? { durationSec: sec, fade: 0.1 } : { fade: 0.2 });
   }
 
   setPose(x: number, y: number, facing: 1 | -1): void {
-    this.root.position.set(x, y, 0);
-    this.root.rotation.y = facing === 1 ? Math.PI / 2 : -Math.PI / 2;
+    this.view.setPose(x, y, facing);
   }
 
   update(dt: number): void {
-    this.mixer.update(dt);
+    this.flashLeft = Math.max(0, this.flashLeft - dt);
+    for (const m of this.materials) setFlash(m, this.flashLeft > 0);
+    this.view.update(dt);
   }
 
-  flash(): void {}
+  flash(): void {
+    this.flashLeft = FLASH_SECONDS;
+  }
 }
 
-/** public/models/badger.glb when it has been delivered, else the code-built placeholder. */
+export function makeModelBadger(gltf: GLTF, outlines = false): BadgerView {
+  return new ModelBadger(gltf, outlines);
+}
+
+/** public/models/badger.glb, or the code-built placeholder if it cannot be loaded. */
 export async function loadBadgerView(outlines = false): Promise<BadgerView> {
-  const url = `${import.meta.env.BASE_URL}models/badger.glb`;
   try {
-    const head = await fetch(url, { method: 'HEAD' });
-    const type = head.headers.get('content-type') ?? '';
-    // The dev server answers a missing file with the HTML shell, so check what came back.
-    if (head.ok && !type.includes('html') && Object.keys(BADGER_CLIPS).length > 0) {
-      const gltf = await new GLTFLoader().loadAsync(url);
-      stylizeTree(gltf.scene, { rimStrength: 0.4 });
-      return new ModelBadger(gltf.scene, gltf.animations);
-    }
+    const gltf = await new GLTFLoader().loadAsync(
+      `${import.meta.env.BASE_URL}models/badger.glb`,
+    );
+    return makeModelBadger(gltf, outlines);
   } catch (err: unknown) {
     console.warn('badger.glb unavailable; using the placeholder', err);
   }

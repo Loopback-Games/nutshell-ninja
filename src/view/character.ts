@@ -43,11 +43,13 @@ const SUBCLIP_FPS = 1000;
 const TURN_RATE = 14; // rad/s-ish damping toward the facing yaw (≈6 frames)
 
 /** Hazel (or any Mixamo-rigged character) on screen: clip slices, facing, squash, tail. */
-export class CharacterView {
+export class CharacterView<K extends string = AnimKey> {
   readonly root = new Object3D();
   private readonly mixer: AnimationMixer;
-  private readonly actions = new Map<AnimKey, AnimationAction>();
-  private current: AnimKey | null = null;
+  private readonly actions = new Map<K, AnimationAction>();
+  private current: K | null = null;
+  /** Radians the facing yaw turns toward the camera; 0 is a clean profile. */
+  private readonly towardCamera: number;
   private yaw = Math.PI / 2;
   private targetYaw = Math.PI / 2;
   private squashY = 1;
@@ -55,7 +57,8 @@ export class CharacterView {
   private readonly lastPos = new Vector3();
   private readonly vel = new Vector3();
 
-  constructor(gltf: GLTF, clips: Record<AnimKey, ClipRange>) {
+  constructor(gltf: GLTF, clips: Record<K, ClipRange>, opts: { towardCamera?: number } = {}) {
+    this.towardCamera = opts.towardCamera ?? 0;
     this.root.add(gltf.scene);
     gltf.scene.traverse((o) => {
       o.castShadow = true;
@@ -65,7 +68,7 @@ export class CharacterView {
     const hips = gltf.scene.getObjectByName(HIPS);
     const rest = hips ? hips.position.clone() : new Vector3();
     const byName = new Map(gltf.animations.map((a) => [a.name, a]));
-    for (const [key, r] of Object.entries(clips) as Array<[AnimKey, ClipRange]>) {
+    for (const [key, r] of Object.entries(clips) as Array<[K, ClipRange]>) {
       const src = byName.get(r.clip);
       if (!src) continue;
       const sub = AnimationUtils.subclip(
@@ -88,14 +91,11 @@ export class CharacterView {
     this.root.rotation.y = this.yaw;
   }
 
-  get playing(): AnimKey | null {
+  get playing(): K | null {
     return this.current;
   }
 
-  play(
-    key: AnimKey,
-    opts: { fade?: number; durationSec?: number; restart?: boolean } = {},
-  ): void {
+  play(key: K, opts: { fade?: number; durationSec?: number; restart?: boolean } = {}): void {
     const next = this.actions.get(key);
     if (!next) return;
     if (key === this.current && !opts.restart) return;
@@ -110,7 +110,8 @@ export class CharacterView {
 
   setPose(x: number, y: number, facing: 1 | -1): void {
     this.root.position.set(x, y, 0);
-    this.targetYaw = facing > 0 ? Math.PI / 2 : -Math.PI / 2;
+    const side = Math.PI / 2 - this.towardCamera;
+    this.targetYaw = facing > 0 ? side : -side;
   }
 
   /** 1 is neutral; < 1 squashes (landing), > 1 stretches (take-off). Eases back over ~0.12 s. */

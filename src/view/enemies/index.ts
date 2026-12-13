@@ -14,6 +14,8 @@ interface Tracked {
   root: Object3D;
   flash: () => void;
   draw: (x: number, y: number, dt: number) => void;
+  /** Stays drawn, frozen where it fell, after the sim retires the actor. */
+  linger?: boolean;
   prevX: number;
   prevY: number;
   currX: number;
@@ -30,6 +32,8 @@ function makeView(
     return {
       root: badger.root,
       flash: () => badger.flash(),
+      // The knockout plays out through the victory pause instead of vanishing with the actor.
+      linger: true,
       draw: (x, y, dt) => {
         badger.play(badgerKey(a.state, a.body.vx));
         badger.setPose(x, y, a.facing);
@@ -83,6 +87,11 @@ export class EnemyViews {
     }
     for (const [id, t] of this.tracked) {
       if (alive.has(id)) continue;
+      if (t.linger) {
+        t.prevX = t.currX;
+        t.prevY = t.currY;
+        continue;
+      }
       this.parent.remove(t.root);
       this.tracked.delete(id);
     }
