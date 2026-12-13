@@ -35,9 +35,9 @@ const colliders: Collider[] = [
   oneway(108, 112, 4),
   oneway(113, 116, 6.5), // scroll perch
 
-  // Canopy 130–210: walk under the trunks into a wall-jump shaft, then branch to branch.
-  solid(146, 147, 14, 1.2), // trunk B
-  solid(150, 152, 10.5, 1.2), // trunk A
+  // Canopy 130–210: slide through the hollow trunks into a wall-jump shaft, then branch to branch.
+  solid(146, 147, 14, 0.7), // trunk B
+  solid(150, 152, 10.5, 0.7), // trunk A
   oneway(155, 160, 11),
   oneway(163, 168, 12),
   oneway(171, 176, 12.5), // nunchaku branch
@@ -258,7 +258,8 @@ export const whisperingOaks: LevelDef = {
     edge(114.5, 6.5, 124, 0),
     edge(124, 0, 136, 0),
     // Canopy
-    edge(136, 0, 148.5, 0),
+    edge(136, 0, 145, 0),
+    edge(145, 0, 148.5, 0), // slide through hollow trunk B
     edge(148.5, 0, 151, 10.5),
     edge(151, 10.5, 157, 11),
     edge(157, 11, 165, 12),
