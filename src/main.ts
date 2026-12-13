@@ -1,7 +1,24 @@
-import { Color, PerspectiveCamera, TextureLoader, Scene, SkinnedMesh, Vector2 } from 'three';
+import {
+  BackSide,
+  BufferAttribute,
+  Color,
+  FogExp2,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PMREMGenerator,
+  Scene,
+  SkinnedMesh,
+  SphereGeometry,
+  TextureLoader,
+  Vector2,
+  type WebGLRenderer,
+} from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { InputSampler } from './input/sampler';
 import { sandbox } from './levels/sandbox';
+import { whisperingOaks } from './levels/whispering-oaks';
 import { FixedLoop } from './sim/loop';
 import { Rng } from './sim/rng';
 import { Sim } from './sim/sim';
@@ -16,7 +33,8 @@ import { RESPAWN_FADE_TICKS } from './sim/sim';
 import { buildDressing } from './view/kit/dressing';
 import { buildGround } from './view/kit/ground';
 import { setKitTextures } from './view/kit/shared';
-import { makeGodRays, Particles } from './view/particles';
+import { makeGodRays, Particles, setGodRayStrength } from './view/particles';
+import { moodAt } from './view/mood';
 import { Fx } from './view/fx';
 import { HAZEL_CLIPS } from './view/clip-map';
 import { createLighting } from './view/lighting';
@@ -31,6 +49,31 @@ declare global {
   interface Window {
     __nn?: { sim: Sim; preset: string; gpu: string };
   }
+}
+
+/** A soft sky-to-forest gradient for the water to reflect. */
+function forestEnvironment(renderer: WebGLRenderer) {
+  const geo = new SphereGeometry(10, 32, 16);
+  const pos = geo.getAttribute('position');
+  const col = new Float32Array(pos.count * 3);
+  const sky = new Color('#cfe8ff');
+  const horizon = new Color('#8fb878');
+  const ground = new Color('#4a3a28');
+  const c = new Color();
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getY(i) / 10;
+    if (t > 0) c.copy(horizon).lerp(sky, Math.min(1, t * 1.6));
+    else c.copy(horizon).lerp(ground, Math.min(1, -t * 3));
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new BufferAttribute(col, 3));
+  const env = new Scene();
+  env.add(new Mesh(geo, new MeshBasicMaterial({ vertexColors: true, side: BackSide })));
+  const pmrem = new PMREMGenerator(renderer);
+  const tex = pmrem.fromScene(env, 0.02).texture;
+  pmrem.dispose();
+  geo.dispose();
+  return tex;
 }
 
 async function boot(): Promise<void> {
@@ -56,7 +99,9 @@ async function boot(): Promise<void> {
   const ui = document.querySelector<HTMLElement>('#ui');
   const perf = params.has('perf') && ui ? new PerfOverlay(ui, gpu, preset) : null;
 
-  const sim = new Sim(sandbox, 'normal', 1);
+  // ?level=sandbox keeps the movement test bed reachable.
+  const level = params.get('level') === 'sandbox' ? sandbox : whisperingOaks;
+  const sim = new Sim(level, 'normal', 1);
   const base = import.meta.env.BASE_URL;
   const loader = new TextureLoader();
   const tex = (path: string) => loader.loadAsync(`${base}${path}`);
@@ -84,14 +129,28 @@ async function boot(): Promise<void> {
     mushroom_cap: cap,
     wood_end: woodEnd,
   });
-  scene.add(buildGround(sandbox.colliders, { dirt, moss, bark, leaf_litter: litter, stone }));
-  scene.add(buildDressing(sandbox.dressing, new Rng(1)));
+  const inMood = (mood: string) => (x: number) =>
+    level.sections.some((sec) => sec.mood === mood && x >= sec.fromX && x < sec.toX);
+  const ground = buildGround(
+    level.colliders,
+    { dirt, moss, bark, leaf_litter: litter, stone },
+    { barkAt: inMood('canopy') },
+  );
+  scene.add(ground);
+  const water: unknown = ground.userData.water;
+  if (water instanceof MeshStandardMaterial) {
+    water.envMap = forestEnvironment(renderer);
+    water.envMapIntensity = 0.8;
+  }
+  scene.add(buildDressing(level.dressing, new Rng(1)));
   const backdrops = new Backdrops({ sky, far, mid, near });
   scene.add(backdrops.root);
   const particles = [
     new Particles('leaves', Math.round(90 * quality.particleMul), 3),
     new Particles('pollen', Math.round(240 * quality.particleMul), 5),
+    new Particles('fireflies', Math.round(70 * quality.particleMul), 9),
   ];
+  const [leaves, pollen, fireflies] = particles;
   for (const p of particles) scene.add(p.object);
   const rays = makeGodRays(8);
   scene.add(rays);
@@ -152,7 +211,7 @@ async function boot(): Promise<void> {
       sideCam.follow({ x, y }, p.facing, p.body.vy, frameDt);
       camera.position.add(fx.shakeOffset);
       backdrops.update(camera);
-      rays.position.x = camera.position.x * 0.6;
+      rays.position.set(camera.position.x * 0.6, camera.position.y - 2, 0);
       for (const pt of particles) pt.update(frameDt, camera);
       enemies.render(
         sim,
@@ -165,6 +224,27 @@ async function boot(): Promise<void> {
       const out = sim.respawning > 0 ? 1 - sim.respawning / RESPAWN_FADE_TICKS : 0;
       fade.style.opacity = String(Math.max(out, fadeIn));
       lights.follow(camera.position.x, y);
+      const mood = moodAt(level.sections, camera.position.x);
+      if (scene.fog instanceof FogExp2) {
+        scene.fog.color.setHex(mood.fog);
+        scene.fog.density = mood.fogDensity;
+      }
+      if (scene.background instanceof Color) scene.background.setHex(mood.fog);
+      lights.hemi.color.setHex(mood.hemiSky);
+      lights.hemi.groundColor.setHex(mood.hemiGround);
+      lights.hemi.intensity = mood.hemiIntensity;
+      lights.key.color.setHex(mood.keyColor);
+      lights.key.intensity = mood.keyIntensity;
+      lights.rim.intensity = mood.rimIntensity;
+      setGodRayStrength(rays, mood.rays);
+      post.setExposure(mood.exposure);
+      leaves?.setShare(mood.leaves);
+      pollen?.setShare(mood.pollen);
+      fireflies?.setShare(mood.fireflies);
+      if (water instanceof MeshStandardMaterial && water.normalMap) {
+        water.normalMap.offset.x += frameDt * 0.03;
+        water.normalMap.offset.y += frameDt * 0.012;
+      }
     },
   );
 

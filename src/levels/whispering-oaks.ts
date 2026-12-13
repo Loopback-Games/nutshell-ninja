@@ -1,0 +1,297 @@
+import type { Box, Collider } from '../sim/collision';
+import { oneway, solid, type LevelDef, type Vec2 } from '../sim/level';
+import { scatterForest, scatterMood } from './scatter';
+
+/**
+ * Whispering Oaks: the forest slice. Meadow tutorial, root tunnels, a canopy climb, a creek on
+ * floating logs, a mixed gauntlet, and the badger's clearing. Ground is y = 0 unless noted.
+ */
+
+const hazard = (
+  effect: 'water' | 'thorns',
+  minX: number,
+  maxX: number,
+  minY: number,
+  maxY: number,
+) => ({ kind: 'hazard', effect, box: { minX, maxX, minY, maxY } }) satisfies Collider;
+
+const colliders: Collider[] = [
+  solid(-2, 0, 30, -6), // left wall
+  solid(420, 422, 30, -6), // right wall
+
+  // Meadow 0–60: a step, a double-jump ledge, a thorn ditch to glide over.
+  solid(0, 36, 0, -6),
+  solid(13, 27, 1.2, -2),
+  oneway(17, 20, 4.8), // golden perch above the step
+  solid(27, 36, 4.2, -2),
+  solid(36, 44, -1.5, -6), // ditch floor
+  hazard('thorns', 36, 44, -1.5, -0.9),
+  solid(44, 222, 0, -6),
+
+  // Roots 60–130: a low tunnel with a slide-under, then one-ways up out of the roots.
+  solid(66, 100, 7, 2.8),
+  solid(72, 75, 2.8, 0.7), // slide-under
+  oneway(102, 106, 2),
+  oneway(108, 112, 4),
+  oneway(113, 116, 6.5), // golden perch
+
+  // Canopy 130–210: walk under the trunks into a wall-jump shaft, then branch to branch.
+  solid(146, 147, 14, 1.2), // trunk B
+  solid(150, 152, 10.5, 1.2), // trunk A
+  oneway(155, 160, 11),
+  oneway(163, 168, 12),
+  oneway(171, 176, 12.5), // nunchaku branch
+  oneway(179, 184, 12),
+  oneway(186, 189, 15.5), // golden branch
+  oneway(188, 194, 11.5),
+  solid(197, 199, 10, -6), // trunk C blocks the ground path
+
+  // Creek 210–280: logs over the water, with a high road for the golden acorn.
+  solid(222, 268, -3, -6),
+  hazard('water', 222, 268, -3, -0.4),
+  oneway(225, 229, 0.3),
+  oneway(232, 236, 0.3),
+  oneway(239, 243, 0.6),
+  oneway(244, 247, 3),
+  oneway(249, 252, 5.5), // golden perch
+  oneway(246, 250, 0.3),
+  oneway(253, 257, 0.3),
+  oneway(260, 264, 0.6),
+
+  // Gauntlet 280–360: a rise, a stump, and an upper path.
+  solid(268, 420, 0, -6),
+  solid(300, 310, 1.5, -2),
+  oneway(311, 316, 4),
+  oneway(318, 323, 6.5), // golden perch
+  solid(328, 330, 2, -2), // stump
+];
+
+/** Pickups, standing a little above their surface. */
+const at = (x: number, surface: number, lift = 0.5): Vec2 => ({ x, y: surface + lift });
+const acorns = (from: number, to: number, surface: number, step = 1.2) => {
+  const out: LevelDef['pickups'] = [];
+  for (let x = from; x <= to; x += step) out.push({ kind: 'acorn', ...at(x, surface) });
+  return out;
+};
+
+const prompt = (value: string, minX: number, maxX: number, minY = -1, maxY = 6) => ({
+  id: `prompt-${value}`,
+  kind: 'prompt' as const,
+  box: { minX, maxX, minY, maxY } satisfies Box,
+  value,
+});
+
+const edge = (fx: number, fy: number, tx: number, ty: number) => ({
+  from: { x: fx, y: fy },
+  to: { x: tx, y: ty },
+});
+
+const sections: LevelDef['sections'] = [
+  { id: 'meadow', fromX: 0, toX: 60, mood: 'meadow' },
+  { id: 'roots', fromX: 60, toX: 130, mood: 'roots' },
+  { id: 'canopy', fromX: 130, toX: 210, mood: 'canopy' },
+  { id: 'creek', fromX: 210, toX: 280, mood: 'creek' },
+  { id: 'gauntlet', fromX: 280, toX: 360, mood: 'gauntlet' },
+  { id: 'boss', fromX: 360, toX: 420, mood: 'boss' },
+];
+
+const DENSITY: Record<string, number> = {
+  meadow: 1.1,
+  roots: 0.8,
+  canopy: 1,
+  creek: 0.9,
+  gauntlet: 1.25,
+  boss: 0.6,
+};
+
+export const whisperingOaks: LevelDef = {
+  id: 'whispering-oaks',
+  name: 'Whispering Oaks',
+  bounds: { minX: 0, maxX: 420, minY: -10, maxY: 30 },
+  spawn: { x: 3, y: 0 },
+  colliders,
+  checkpoints: [
+    { id: 'roots', x: 62, y: 0 },
+    { id: 'canopy', x: 133, y: 0 },
+    { id: 'gauntlet', x: 283, y: 0 },
+  ],
+  pickups: [
+    // Meadow
+    ...acorns(5, 10, 0),
+    ...acorns(14, 25, 1.2, 1.5),
+    ...acorns(28, 34, 4.2),
+    { kind: 'goldenAcorn', ...at(18.5, 4.8, 0.6) },
+    { kind: 'berry', ...at(47, 0) },
+    // Roots
+    ...acorns(64, 70, 0),
+    ...acorns(78, 96, 0, 2),
+    ...acorns(103, 105, 2, 1),
+    ...acorns(109, 111, 4, 1),
+    { kind: 'goldenAcorn', ...at(114.5, 6.5, 0.6) },
+    { kind: 'shurikens', ...at(90, 0) },
+    { kind: 'berry', ...at(126, 0) },
+    // Canopy
+    ...acorns(136, 143, 0),
+    ...acorns(156, 159, 11, 1),
+    ...acorns(164, 167, 12, 1),
+    ...acorns(180, 183, 12, 1),
+    { kind: 'nunchaku', ...at(173.5, 12.5, 0.6) },
+    { kind: 'goldenAcorn', ...at(187.5, 15.5, 0.6) },
+    { kind: 'bombAcorn', ...at(190, 11.5) },
+    { kind: 'berry', ...at(204, 0) },
+    // Creek
+    ...acorns(226, 228, 0.3, 1),
+    ...acorns(233, 235, 0.3, 1),
+    ...acorns(254, 256, 0.3, 1),
+    ...acorns(261, 263, 0.6, 1),
+    { kind: 'goldenAcorn', ...at(250.5, 5.5, 0.6) },
+    { kind: 'bombPuffball', ...at(245.5, 3) },
+    { kind: 'berry', ...at(272, 0) },
+    // Gauntlet
+    ...acorns(286, 296, 0, 2),
+    ...acorns(302, 308, 1.5, 1.5),
+    { kind: 'goldenAcorn', ...at(320.5, 6.5, 0.6) },
+    { kind: 'bombPinecone', ...at(313.5, 4) },
+    { kind: 'shurikens', ...at(326, 0) },
+    { kind: 'berry', ...at(352, 0) },
+    // Boss
+    { kind: 'berry', ...at(366, 0) },
+    { kind: 'bombAcorn', ...at(369, 0) },
+  ],
+  enemies: [
+    // Meadow: the first beetles, where shuriken and bombs are taught.
+    { kind: 'beetle', x: 55, y: 0 },
+    { kind: 'beetle', x: 58.5, y: 0 },
+    // Roots
+    { kind: 'beetle', x: 86, y: 0 },
+    { kind: 'hornet', x: 107, y: 7 },
+    { kind: 'hornet', x: 119, y: 4 },
+    { kind: 'beetle', x: 124, y: 0 },
+    // Canopy
+    {
+      kind: 'crow',
+      x: 165.5,
+      y: 12,
+      perch: [
+        { x: 165.5, y: 12 },
+        { x: 181.5, y: 12 },
+      ],
+    },
+    { kind: 'crow', x: 192, y: 11.5, perch: [{ x: 192, y: 11.5 }] },
+    { kind: 'beetle', x: 170, y: 0 },
+    // Creek: hornet cover fire over the logs.
+    { kind: 'hornet', x: 240, y: 4 },
+    { kind: 'hornet', x: 258, y: 4 },
+    // Gauntlet: mixed waves.
+    { kind: 'beetle', x: 292, y: 0 },
+    { kind: 'beetle', x: 297, y: 0 },
+    { kind: 'hornet', x: 306, y: 5 },
+    { kind: 'beetle', x: 305, y: 1.5 },
+    {
+      kind: 'crow',
+      x: 329,
+      y: 2,
+      perch: [
+        { x: 329, y: 2 },
+        { x: 348, y: 0 },
+      ],
+    },
+    { kind: 'beetle', x: 336, y: 0 },
+    { kind: 'hornet', x: 340, y: 4 },
+    { kind: 'beetle', x: 346, y: 0 },
+  ],
+  triggers: [
+    prompt('move', 1, 6),
+    prompt('jump', 8, 12),
+    prompt('doubleJump', 22, 26),
+    prompt('glide', 31, 35),
+    prompt('light', 44, 46),
+    prompt('heavy', 46, 48),
+    prompt('dodge', 48, 50),
+    prompt('block', 50, 52),
+    prompt('shuriken', 52, 53.5),
+    prompt('bomb', 53.5, 55),
+    {
+      id: 'arena-lock',
+      kind: 'arenaLock',
+      box: { minX: 377, maxX: 378, minY: -1, maxY: 8 },
+      value: 'clearing',
+    },
+    {
+      id: 'boss-start',
+      kind: 'bossStart',
+      box: { minX: 381, maxX: 382, minY: -1, maxY: 8 },
+      value: 'bramble-badger',
+    },
+  ],
+  route: [
+    // Meadow
+    edge(3, 0, 11, 0),
+    edge(11, 0, 14, 1.2),
+    edge(15, 1.2, 18.5, 4.8),
+    edge(18.5, 4.8, 24, 1.2),
+    edge(24, 1.2, 29, 4.2),
+    edge(30, 4.2, 34, 4.2),
+    edge(34, 4.2, 46, 0),
+    edge(46, 0, 58, 0),
+    // Roots
+    edge(58, 0, 70, 0),
+    edge(70, 0, 77, 0),
+    edge(77, 0, 89, 0),
+    edge(89, 0, 101, 0),
+    edge(101, 0, 104, 2),
+    edge(104, 2, 110, 4),
+    edge(110, 4, 114.5, 6.5),
+    edge(114.5, 6.5, 124, 0),
+    edge(124, 0, 136, 0),
+    // Canopy
+    edge(136, 0, 148.5, 0),
+    edge(148.5, 0, 151, 10.5),
+    edge(151, 10.5, 157, 11),
+    edge(157, 11, 165, 12),
+    edge(165, 12, 173, 12.5),
+    edge(173, 12.5, 181, 12),
+    edge(181, 12, 187.5, 15.5),
+    edge(187.5, 15.5, 191, 11.5),
+    edge(191, 11.5, 198, 10),
+    edge(198, 10, 205, 0),
+    // Creek
+    edge(205, 0, 214, 0),
+    edge(214, 0, 221, 0),
+    edge(221, 0, 227, 0.3),
+    edge(227, 0.3, 234, 0.3),
+    edge(234, 0.3, 241, 0.6),
+    edge(241, 0.6, 245.5, 3),
+    edge(245.5, 3, 250.5, 5.5),
+    edge(250.5, 5.5, 255, 0.3),
+    edge(241, 0.6, 248, 0.3),
+    edge(248, 0.3, 255, 0.3),
+    edge(255, 0.3, 262, 0.6),
+    edge(262, 0.6, 270, 0),
+    // Gauntlet
+    edge(270, 0, 282, 0),
+    edge(282, 0, 294, 0),
+    edge(294, 0, 302, 1.5),
+    edge(306, 1.5, 313.5, 4),
+    edge(313.5, 4, 320.5, 6.5),
+    edge(320.5, 6.5, 332, 0),
+    edge(308, 1.5, 318, 0),
+    edge(318, 0, 329, 2),
+    edge(329, 2, 340, 0),
+    edge(340, 0, 352, 0),
+    // Boss
+    edge(352, 0, 364, 0),
+    edge(364, 0, 376, 0),
+    edge(376, 0, 388, 0),
+  ],
+  sections,
+  dressing: sections.flatMap((s, i) => [
+    ...scatterMood(colliders, s, 200 + i),
+    ...scatterForest(colliders, {
+      fromX: s.fromX,
+      toX: s.toX,
+      seed: 100 + i,
+      density: DENSITY[s.mood] ?? 1,
+    }),
+  ]),
+};

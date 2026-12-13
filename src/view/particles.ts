@@ -117,6 +117,14 @@ export class Particles {
     }
   }
 
+  /** Shows only this share (0–1) of the pool, so a mood can thin or hide it. */
+  setShare(share: number): void {
+    const n = Math.round(this.motes.length * Math.min(1, Math.max(0, share)));
+    if (this.object instanceof InstancedMesh) this.object.count = n;
+    else if (this.object instanceof Points) this.object.geometry.setDrawRange(0, n);
+    this.object.visible = n > 0;
+  }
+
   update(dt: number, cam: Camera): void {
     this.time += dt;
     this.centre.set(cam.position.x, cam.position.y - 1, 0);
@@ -196,12 +204,14 @@ export function makeGodRays(count: number, seed = 11): Object3D {
     const mat = new MeshBasicMaterial({
       map: tex,
       transparent: true,
-      opacity: rng.range(0.08, 0.16),
+      opacity: 0,
       blending: AdditiveBlending,
       depthWrite: false,
       side: DoubleSide,
       fog: true,
     });
+    mat.userData.baseOpacity = rng.range(0.08, 0.16);
+    mat.opacity = mat.userData.baseOpacity as number;
     const plane = new Mesh(new PlaneGeometry(w, h), mat);
     plane.layers.set(FX_LAYER);
     plane.geometry.translate(0, -h / 2, 0);
@@ -211,4 +221,15 @@ export function makeGodRays(count: number, seed = 11): Object3D {
     root.add(plane);
   }
   return root;
+}
+
+/** Scales every shaft's opacity from its base; 0 hides the rays. */
+export function setGodRayStrength(rays: Object3D, k: number): void {
+  rays.visible = k > 0.01;
+  rays.traverse((o) => {
+    if (o instanceof Mesh && o.material instanceof MeshBasicMaterial) {
+      const base = o.material.userData.baseOpacity;
+      if (typeof base === 'number') o.material.opacity = base * k;
+    }
+  });
 }

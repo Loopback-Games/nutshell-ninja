@@ -1,21 +1,29 @@
 import {
   BufferAttribute,
   BoxGeometry,
+  CanvasTexture,
   ConeGeometry,
+  CylinderGeometry,
   ExtrudeGeometry,
   Group,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
+  NoColorSpace,
   PlaneGeometry,
+  Quaternion,
   RepeatWrapping,
   SRGBColorSpace,
   Shape,
+  Vector3,
   type BufferGeometry,
   type Object3D,
   type Texture,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Collider } from '../../sim/collision';
+import { bankHeight, BANK_Z, floorUnder, isOverhang } from '../../levels/scatter';
 import { Rng } from '../../sim/rng';
 import { applyStylized } from '../materials';
 import { makeLog } from './log';
@@ -37,11 +45,12 @@ function material(
   color: string,
   roughness = 0.9,
   vertexColors = false,
+  rim = 0.1,
 ): MeshStandardMaterial {
   map.wrapS = map.wrapT = RepeatWrapping;
   map.colorSpace = SRGBColorSpace;
   const m = new MeshStandardMaterial({ map, color, roughness, vertexColors });
-  applyStylized(m, { rimStrength: 0.1 });
+  applyStylized(m, { rimStrength: rim });
   return m;
 }
 
@@ -64,6 +73,155 @@ function shaded(g: BufferGeometry, m: MeshStandardMaterial, uvScale: number): Me
   return mesh;
 }
 
+export interface GroundOptions {
+  /** Tall narrow walls at these x render as tree trunks instead of rock. */
+  barkAt?: (x: number) => boolean;
+}
+
+/** A tiling ripple normal map: a few crossing sine swells. */
+function rippleNormals(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const n = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const img = g.createImageData(n, n);
+  const h = (x: number, y: number) => {
+    const u = (x / n) * Math.PI * 2;
+    const v = (y / n) * Math.PI * 2;
+    return (
+      Math.sin(u * 3 + v) * 0.5 + Math.sin(u - v * 4) * 0.35 + Math.sin(u * 5 + v * 2) * 0.2
+    );
+  };
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const dx = (h(x + 1, y) - h(x - 1, y)) * 2;
+      const dy = (h(x, y + 1) - h(x, y - 1)) * 2;
+      const len = Math.hypot(dx, dy, 1);
+      const i = (y * n + x) * 4;
+      img.data[i] = Math.round((-dx / len) * 127 + 128);
+      img.data[i + 1] = Math.round((-dy / len) * 127 + 128);
+      img.data[i + 2] = Math.round((1 / len) * 127 + 128);
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.colorSpace = NoColorSpace;
+  t.repeat.set(6, 3);
+  return t;
+}
+
+const ROOT_ANGLES = [1.05, 2.1, 4.2, 5.25];
+const UP = new Vector3(0, 1, 0);
+
+/** A round bark trunk over a wall collider; if it starts above the ground, roots prop it up. */
+function trunk(
+  c: Extract<Collider, { kind: 'solid' }>,
+  floor: number | null,
+  bark: MeshStandardMaterial,
+  grass: MeshStandardMaterial,
+  rng: Rng,
+): Group {
+  const g = new Group();
+  const { minX, maxX, maxY } = c.box;
+  const cx = (minX + maxX) / 2;
+  const r = (maxX - minX) / 2 + 0.04;
+  const bottom = floor === null ? c.box.minY : Math.max(c.box.minY, floor);
+  const h = maxY - bottom;
+  const body = new CylinderGeometry(r, r * 1.08, h, 20, Math.max(1, Math.round(h)));
+  body.translate(cx, bottom + h / 2, 0);
+  g.add(shaded(body, bark, 0.4));
+  const cap = new CylinderGeometry(r + 0.06, r + 0.06, LIP, 20);
+  cap.translate(cx, maxY + LIP_RISE - LIP / 2, 0);
+  g.add(shaded(cap, grass, 0.5));
+  if (floor !== null && c.box.minY > floor + 0.05) {
+    // Roots splay from the trunk's foot to the ground in front of and behind the lane.
+    for (const a of ROOT_ANGLES) {
+      const from = new Vector3(
+        cx + Math.cos(a) * r * 0.6,
+        c.box.minY + 0.4,
+        Math.sin(a) * r * 0.6,
+      );
+      const spread = r + rng.range(0.7, 1.1);
+      const to = new Vector3(
+        cx + Math.cos(a) * spread,
+        floor - 0.1,
+        Math.sin(a) * spread * 1.3,
+      );
+      const len = from.distanceTo(to);
+      const leg = new CylinderGeometry(0.1, 0.24, len, 8);
+      leg.applyQuaternion(
+        new Quaternion().setFromUnitVectors(UP, to.clone().sub(from).normalize()),
+      );
+      leg.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
+      g.add(shaded(leg, bark, 0.4));
+    }
+  }
+  return g;
+}
+
+/** How far back a tunnel ceiling reaches; a root wall closes the tunnel there. */
+const OVERHANG_BACK_Z = -7;
+
+/**
+ * A tunnel ceiling: a shallow slab of earth over the lane, a wall of packed earth behind the
+ * tunnel down to its floor, and roots hanging from its underside.
+ */
+function overhang(
+  c: Extract<Collider, { kind: 'solid' }>,
+  floor: number,
+  soil: MeshStandardMaterial,
+  grass: MeshStandardMaterial,
+  bark: MeshStandardMaterial,
+  rng: Rng,
+  buried: boolean,
+): Group {
+  const g = new Group();
+  const { minX, maxX, minY, maxY } = c.box;
+  const w = maxX - minX;
+  const cx = (minX + maxX) / 2;
+  const depth = GROUND_FRONT_Z - OVERHANG_BACK_Z;
+  const zMid = (GROUND_FRONT_Z + OVERHANG_BACK_Z) / 2;
+  const slab = new RoundedBoxGeometry(w, maxY - minY, depth, 2, 0.2);
+  slab.translate(cx, (minY + maxY) / 2, zMid);
+  soilGradient(slab, maxY);
+  g.add(shaded(slab, soil, 0.3));
+  // No grass where the top is buried in another solid (a slide-under hung from a ceiling).
+  if (!buried) {
+    const lip = new RoundedBoxGeometry(w + 0.12, LIP, depth + 0.12, 2, 0.09);
+    lip.translate(cx, maxY + LIP_RISE - LIP / 2, zMid);
+    g.add(shaded(lip, grass, 0.5));
+  }
+  const wallH = minY - floor + 0.2;
+  const wall = new RoundedBoxGeometry(w, wallH, 1, 2, 0.2);
+  wall.translate(cx, floor - 0.1 + wallH / 2, OVERHANG_BACK_Z + 0.5);
+  soilGradient(wall, minY);
+  g.add(shaded(wall, soil, 0.3));
+  // Hanging roots, kept short where the gap is low (a slide-under stays readable).
+  const maxLen = Math.min(0.9, (minY - floor) * 0.3);
+  const n = Math.round(w * 2.2);
+  const roots: BufferGeometry[] = [];
+  for (let i = 0; i < n; i++) {
+    const len = rng.range(0.35, 1) * maxLen;
+    const root = new ConeGeometry(rng.range(0.03, 0.07), len, 5);
+    root.rotateX(Math.PI);
+    root.rotateZ(rng.range(-0.3, 0.3));
+    root.translate(
+      minX + rng.range(0.2, w - 0.2),
+      minY - len / 2 + 0.05,
+      rng.range(OVERHANG_BACK_Z + 1, 0.9),
+    );
+    roots.push(root);
+  }
+  const merged = roots.length > 0 ? mergeGeometries(roots) : null;
+  if (merged) g.add(shaded(merged, bark, 0.5));
+  for (const r of roots) r.dispose();
+  return g;
+}
+
 /**
  * Turns level colliders into dressed terrain: solids become rounded soil blocks with a grassy
  * lip, one-ways become logs, slopes become ramps, and hazards become water or bramble.
@@ -71,18 +229,36 @@ function shaded(g: BufferGeometry, m: MeshStandardMaterial, uvScale: number): Me
 export function buildGround(
   colliders: readonly Collider[],
   textures: GroundTextures,
+  opts: GroundOptions = {},
 ): Object3D {
   const root = new Group();
   root.name = 'ground';
   const soil = material(textures.dirt, '#8f6a56', 0.9, true);
+  // Tunnel earth is seen from below at grazing angles, where a rim would glow; it gets none.
+  const earth = material(textures.dirt, '#6e5244', 0.95, true, 0);
   const grass = material(textures.moss, '#d8f0b0', 0.95);
   const litter = material(textures.leaf_litter, '#f2e2c8', 0.95);
   const cliff = material(textures.stone, '#b8a896', 0.85);
-  const water = new MeshStandardMaterial({
-    color: '#4fa8c9',
-    roughness: 0.08,
+  const bark = material(textures.bark, '#c9a68a', 0.9);
+  const ripples = rippleNormals();
+  const water = new MeshPhysicalMaterial({
+    color: '#3f9bbf',
+    specularIntensity: 0.45,
+    roughness: 0.34,
+    metalness: 0,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.8,
+  });
+  if (ripples) {
+    water.normalMap = ripples;
+    water.normalScale.set(0.35, 0.35);
+  }
+  root.userData.water = water;
+  const deep = new MeshStandardMaterial({
+    color: '#1f5f7e',
+    roughness: 0.3,
+    transparent: true,
+    opacity: 0.92,
   });
   const thorn = new MeshStandardMaterial({ color: '#3b2a24', roughness: 0.6 });
   const depth = GROUND_FRONT_Z - GROUND_BACK_Z;
@@ -101,6 +277,39 @@ export function buildGround(
       block.translate(cx, (minY + maxY) / 2, zMid);
       // Tall, narrow solids (walls, shafts) show their sides, which read better as rock.
       const isWall = h > 6 && w < 4;
+      if (isWall && opts.barkAt?.(cx)) {
+        const t = trunk(c, floorUnder(colliders, c, cx, minY), bark, grass, rng);
+        t.userData.collider = c.kind;
+        t.userData.trunk = true;
+        t.userData.top = maxY;
+        root.add(t);
+        block.dispose();
+        continue;
+      }
+      if (!isWall && isOverhang(colliders, c, cx)) {
+        const o = overhang(
+          c,
+          floorUnder(colliders, c, cx, minY) ?? minY - 3,
+          earth,
+          grass,
+          bark,
+          rng,
+          colliders.some(
+            (o) =>
+              o !== c &&
+              o.kind === 'solid' &&
+              Math.abs(o.box.minY - maxY) < 1e-6 &&
+              o.box.minX <= minX &&
+              o.box.maxX >= maxX,
+          ),
+        );
+        o.userData.collider = c.kind;
+        o.userData.overhang = true;
+        o.userData.top = maxY;
+        root.add(o);
+        block.dispose();
+        continue;
+      }
       if (!isWall) soilGradient(block, maxY);
       g.add(shaded(block, isWall ? cliff : soil, 0.3));
       const lip = new RoundedBoxGeometry(w + 0.12, LIP, depth + 0.12, 2, 0.09);
@@ -133,15 +342,34 @@ export function buildGround(
       g.add(shaded(lip, litter, 0.5));
       g.userData.top = Math.max(c.y0, c.y1);
     } else if (c.effect === 'water') {
-      const { minX, maxX, maxY } = c.box;
-      const surf = new PlaneGeometry(maxX - minX, depth, 1, 1);
+      const { minX, maxX, minY, maxY } = c.box;
+      const front = GROUND_FRONT_Z - BANK_Z;
+      const surf = new PlaneGeometry(maxX - minX, front, 1, 1);
       surf.rotateX(-Math.PI / 2);
-      surf.translate((minX + maxX) / 2, maxY - 0.12, zMid);
+      surf.translate((minX + maxX) / 2, maxY - 0.12, (GROUND_FRONT_Z + BANK_Z) / 2);
       const m = new Mesh(surf, water);
       m.receiveShadow = true;
       m.userData.kind = 'water';
       g.add(m);
+      // The cut-away front of the stream: deep water down to the bed.
+      const faceGeo = new PlaneGeometry(maxX - minX, maxY - 0.12 - minY);
+      faceGeo.translate((minX + maxX) / 2, (maxY - 0.12 + minY) / 2, GROUND_FRONT_Z);
+      g.add(new Mesh(faceGeo, deep));
       g.userData.top = maxY;
+      // The far bank: level with the ground either side, behind the stream.
+      const top = bankHeight(colliders, c);
+      const back = BANK_Z - GROUND_BACK_Z;
+      const bh = top - minY;
+      const bankGeo = new RoundedBoxGeometry(maxX - minX + 0.4, bh, back, 2, 0.2);
+      bankGeo.translate((minX + maxX) / 2, minY + bh / 2, (BANK_Z + GROUND_BACK_Z) / 2);
+      soilGradient(bankGeo, top);
+      const bank = new Group();
+      bank.add(shaded(bankGeo, soil, 0.3));
+      const lip = new RoundedBoxGeometry(maxX - minX + 0.52, LIP, back + 0.12, 2, 0.09);
+      lip.translate((minX + maxX) / 2, top + LIP_RISE - LIP / 2, (BANK_Z + GROUND_BACK_Z) / 2);
+      bank.add(shaded(lip, grass, 0.5));
+      bank.userData.bank = true;
+      root.add(bank);
     } else {
       const { minX, maxX, minY } = c.box;
       const n = Math.max(3, Math.round((maxX - minX) * 4));

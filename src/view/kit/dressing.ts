@@ -12,7 +12,14 @@ import {
 } from 'three';
 import type { LevelDef } from '../../sim/level';
 import { Rng } from '../../sim/rng';
-import { floraGeometry, floraMaterial, makeBigMushroom, type FloraKind } from './flora';
+import { makeBramble } from './bramble';
+import {
+  floraGeometry,
+  floraMaterial,
+  makeBigMushroom,
+  makeGlowMushroom,
+  type FloraKind,
+} from './flora';
 import { makeLog } from './log';
 import { rockGeometry } from './rock';
 import { kitMaterial } from './shared';
@@ -69,6 +76,10 @@ export function buildDressing(items: LevelDef['dressing'], rng: Rng): Object3D {
         obj = g;
       } else if (kind === 'bigMushroom') {
         obj = makeBigMushroom(r, it.scale);
+      } else if (kind === 'glowMushroom') {
+        obj = makeGlowMushroom(r, it.scale);
+      } else if (kind === 'bramble') {
+        obj = makeBramble(r, it.scale);
       } else {
         continue;
       }

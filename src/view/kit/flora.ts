@@ -8,7 +8,7 @@ import {
   PlaneGeometry,
   SphereGeometry,
   type BufferGeometry,
-  type MeshStandardMaterial,
+  MeshStandardMaterial,
   type Object3D,
 } from 'three';
 import type { Rng } from '../../sim/rng';
@@ -201,5 +201,43 @@ export function makeBigMushroom(rng: Rng, scale: number): Object3D {
   }
   g.add(stem, cap);
   g.userData.kind = 'bigMushroom';
+  return g;
+}
+
+let glowCap: MeshStandardMaterial | null = null;
+
+/**
+ * A cluster of small mushrooms with softly glowing caps for the root tunnels. The caps are
+ * emissive (bloom picks them up), so they read as light sources without a real light.
+ */
+export function makeGlowMushroom(rng: Rng, scale: number): Object3D {
+  glowCap ??= new MeshStandardMaterial({
+    color: '#bff5e6',
+    emissive: new Color('#46e0c0'),
+    emissiveIntensity: 1.6,
+    roughness: 0.45,
+  });
+  const g = new Group();
+  const n = rng.int(2, 5);
+  for (let i = 0; i < n; i++) {
+    const s = scale * rng.range(0.6, 1.1);
+    const stemH = 0.32 * s;
+    const capR = 0.14 * s;
+    const stem = new Mesh(
+      new CylinderGeometry(capR * 0.28, capR * 0.36, stemH, 8),
+      kitMaterial('glow-stem', { color: '#e8f0dc', roughness: 0.6 }),
+    );
+    stem.position.y = stemH / 2;
+    const capGeo = new SphereGeometry(capR, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    capGeo.scale(1, 0.75, 1);
+    const cap = new Mesh(capGeo, glowCap);
+    cap.position.y = stemH - 0.01;
+    const m = new Group();
+    m.add(stem, cap);
+    m.position.set(rng.range(-0.22, 0.22) * scale, 0, rng.range(-0.18, 0.18) * scale);
+    m.rotation.z = rng.range(-0.25, 0.25);
+    g.add(m);
+  }
+  g.userData.kind = 'glowMushroom';
   return g;
 }

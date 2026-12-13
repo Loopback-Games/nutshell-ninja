@@ -139,6 +139,12 @@ export class PostStack {
   }
 
   /** Idempotent: the same size twice does nothing, so scales never compound. */
+  /** The grade's exposure, for per-section moods. */
+  setExposure(v: number): void {
+    const u = this.grade.material.uniforms.toneMappingExposure;
+    if (u) u.value = v;
+  }
+
   setSize(cssW: number, cssH: number, dpr: number): void {
     if (this.last.w === cssW && this.last.h === cssH && this.last.dpr === dpr) return;
     this.last = { w: cssW, h: cssH, dpr };

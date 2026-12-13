@@ -1,11 +1,12 @@
 import { Box3, InstancedMesh, Mesh, Texture, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { sandbox } from '../src/levels/sandbox';
-import type { LevelDef } from '../src/sim/level';
+import { groundAt, scatterForest, scatterMood } from '../src/levels/scatter';
+import { oneway, solid, type LevelDef } from '../src/sim/level';
 import { Rng } from '../src/sim/rng';
 import { buildDressing } from '../src/view/kit/dressing';
 import { makeFlora } from '../src/view/kit/flora';
-import { buildGround, type GroundTextures } from '../src/view/kit/ground';
+import { buildGround, GROUND_BACK_Z, type GroundTextures } from '../src/view/kit/ground';
 import { makeLog } from '../src/view/kit/log';
 import { makeRock } from '../src/view/kit/rock';
 import { makeTree } from '../src/view/kit/tree';
@@ -126,5 +127,101 @@ describe('forest kit', () => {
       'rock:1',
     ]);
     expect(root.children.filter((o) => o.userData.kind === 'tree')).toHaveLength(1);
+  });
+
+  it('glowing mushrooms and brambles build from dressing', () => {
+    const items: LevelDef['dressing'] = [
+      { kind: 'glowMushroom', x: 0, y: 0, z: -2, scale: 1, seed: 1 },
+      { kind: 'bramble', x: 2, y: 0, z: -3, scale: 1, seed: 2 },
+    ];
+    const root = buildDressing(items, new Rng(1));
+    for (const kind of ['glowMushroom', 'bramble']) {
+      const obj = root.children.find((o) => o.userData.kind === kind);
+      expect(obj, kind).toBeDefined();
+      if (obj) expect(new Box3().setFromObject(obj).isEmpty(), kind).toBe(false);
+    }
+  });
+
+  it('trunk walls render as bark with roots down to the ground', () => {
+    const colliders = [solid(-10, 10, 0), solid(2, 3, 12, 1.2)];
+    const ground = buildGround(colliders, textures(), { barkAt: (x) => x > 0 });
+    const trunk = ground.children.find((o) => o.userData.trunk === true);
+    if (!trunk) throw new Error('no trunk');
+    const box = new Box3().setFromObject(trunk);
+    // Roots reach the ground under a trunk that starts above it.
+    expect(box.min.y).toBeLessThan(0.05);
+    expect(box.max.y).toBeGreaterThan(11.9);
+  });
+
+  it('scatter keeps out of water', () => {
+    const colliders: LevelDef['colliders'] = [
+      solid(0, 40, 0),
+      solid(10, 30, -3, -6),
+      { kind: 'hazard', effect: 'water', box: { minX: 10, maxX: 30, minY: -3, maxY: -0.4 } },
+    ];
+    const items = [
+      ...scatterForest(colliders, { fromX: 0, toX: 40, seed: 3, density: 2 }),
+      ...scatterMood(colliders, { id: 'c', fromX: 0, toX: 40, mood: 'creek' }, 3),
+    ];
+    expect(items.length).toBeGreaterThan(20);
+    // Nothing in the stream; behind it, the far bank is planted at bank height.
+    expect(items.filter((i) => i.x > 10 && i.x < 30 && i.z > -6.5)).toEqual([]);
+    const behind = items.filter((i) => i.x > 10 && i.x < 30);
+    expect(behind.length).toBeGreaterThan(0);
+    for (const i of behind) expect(i.y).toBe(0);
+  });
+
+  it('mood scatter: glowing mushrooms in the roots, brambles at the boss', () => {
+    const colliders = [solid(0, 60, 0)];
+    const kinds = (mood: LevelDef['sections'][number]['mood']) =>
+      new Set(
+        scatterMood(colliders, { id: mood, fromX: 0, toX: 60, mood }, 1).map((i) => i.kind),
+      );
+    expect(kinds('roots').has('glowMushroom')).toBe(true);
+    expect(kinds('boss').has('bramble')).toBe(true);
+    expect(kinds('meadow').has('flower')).toBe(true);
+  });
+
+  it('plants on the floor under an overhang, not on its roof', () => {
+    const colliders = [solid(0, 40, 0), solid(10, 20, 7, 2.8)];
+    expect(groundAt(colliders, 15)).toBe(0);
+    expect(groundAt(colliders, 5)).toBe(0);
+  });
+
+  it('an overhang is shallow, with a back wall down to the floor', () => {
+    const ceiling = solid(10, 20, 7, 2.8);
+    const ground = buildGround([solid(0, 40, 0), ceiling], textures());
+    const g = ground.children.find((o) => o.userData.overhang === true);
+    if (!g) throw new Error('no overhang');
+    const box = new Box3().setFromObject(g);
+    expect(box.min.z).toBeGreaterThan(GROUND_BACK_Z + 5);
+    // The back wall closes the tunnel down to the floor.
+    expect(box.min.y).toBeLessThan(0.05);
+  });
+
+  it('water has a far bank behind it', () => {
+    const colliders: LevelDef['colliders'] = [
+      solid(0, 10, 0),
+      solid(10, 30, -3, -6),
+      { kind: 'hazard', effect: 'water', box: { minX: 10, maxX: 30, minY: -3, maxY: -0.4 } },
+      solid(30, 40, 0),
+    ];
+    const ground = buildGround(colliders, textures());
+    const bank = ground.children.find((o) => o.userData.bank === true);
+    if (!bank) throw new Error('no bank');
+    const box = new Box3().setFromObject(bank);
+    expect(box.max.y).toBeCloseTo(0, 1);
+    expect(box.min.x).toBeLessThanOrEqual(10);
+    expect(box.max.x).toBeGreaterThanOrEqual(30);
+    expect(box.max.z).toBeLessThan(-4);
+  });
+
+  it('canopy branches get tall oaks behind them', () => {
+    const colliders = [solid(0, 60, 0), oneway(20, 25, 12)];
+    const items = scatterMood(colliders, { id: 'c', fromX: 0, toX: 60, mood: 'canopy' }, 1);
+    const oaks = items.filter((i) => i.kind === 'tree' && Math.abs(i.x - 22.5) < 3);
+    expect(oaks.length).toBeGreaterThan(0);
+    // Tall enough that the crown surrounds the branch.
+    for (const o of oaks) expect(9 * o.scale).toBeGreaterThan(12.5);
   });
 });

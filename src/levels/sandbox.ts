@@ -50,7 +50,14 @@ export const sandbox: LevelDef = {
     },
   ],
   triggers: [],
-  route: [],
+  route: [
+    { from: { x: 0, y: 0 }, to: { x: 10, y: 2 } },
+    { from: { x: 10, y: 2 }, to: { x: 15.5, y: 2.5 } },
+    { from: { x: 16.5, y: 2.5 }, to: { x: 22, y: (4 / 6) * T30 } },
+    { from: { x: 22, y: (4 / 6) * T30 }, to: { x: 26, y: T30 } },
+    { from: { x: 30, y: 0 }, to: { x: 38, y: T30 } },
+    { from: { x: 46.5, y: T30 }, to: { x: 48.5, y: 12 } },
+  ],
   sections: [{ id: 'all', fromX: -10, toX: 62, mood: 'meadow' }],
   dressing: scatterForest(colliders, { fromX: -14, toX: 68, seed: 42 }),
 };
