@@ -28,6 +28,31 @@ describe('audio', () => {
     await ctx.close();
   });
 
+  it('the hornet sting is short and soft', async () => {
+    const rate = 48000;
+    const render = async (name: 'hornetBuzz' | 'crowCaw') => {
+      const ctx = new OfflineAudioContext(1, rate, rate);
+      new Sfx(ctx, ctx.destination).play(name);
+      const out = (await ctx.startRendering()).getChannelData(0);
+      let last = 0;
+      let peak = 0;
+      let energy = 0;
+      out.forEach((v, i) => {
+        const a = Math.abs(v);
+        if (a > 1e-3) last = i;
+        peak = Math.max(peak, a);
+        energy += v * v;
+      });
+      return { seconds: last / rate, peak, energy };
+    };
+    const sting = await render('hornetBuzz');
+    const caw = await render('crowCaw');
+    expect(sting.seconds, 'length').toBeLessThanOrEqual(0.16);
+    // Quieter than the crow's caw, the other enemy call.
+    expect(sting.peak, 'peak').toBeLessThan(caw.peak);
+    expect(sting.energy, 'energy').toBeLessThan(caw.energy * 0.35);
+  });
+
   it('music mode switch crossfades', async () => {
     const ctx = await running();
     const ramps: Array<{ value: number; end: number }> = [];

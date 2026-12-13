@@ -165,7 +165,7 @@ export class Sfx {
   private readonly noise: AudioBuffer;
 
   constructor(
-    private readonly ctx: AudioContext,
+    private readonly ctx: BaseAudioContext,
     private readonly out: AudioNode,
   ) {
     const len = Math.floor(ctx.sampleRate * 1.5);
@@ -180,7 +180,9 @@ export class Sfx {
   }
 
   play(name: SfxName, o: SfxOptions = {}): void {
-    if (this.ctx.state !== 'running' || this.voices >= MAX_VOICES) return;
+    // An offline context (tests) renders whatever was scheduled before it starts.
+    const live = !(this.ctx instanceof OfflineAudioContext);
+    if ((live && this.ctx.state !== 'running') || this.voices >= MAX_VOICES) return;
     const t = this.ctx.currentTime + 0.005;
     const p = o.pitch ?? 1;
     const bus = this.ctx.createGain();
@@ -258,11 +260,11 @@ export class Sfx {
       case 'checkpoint':
         [392, 523, 659].forEach((f, i) => this.bell(bus, t + i * 0.1, f * p, 1.2, 0.35));
         return t + 1.4;
-      case 'hornetBuzz': {
-        const end = this.tone(bus, t, 'sawtooth', 210 * p, 0.35, 0.2);
-        this.tone(bus, t, 'sawtooth', 214 * p, 0.35, 0.16);
-        return end;
-      }
+      case 'hornetBuzz':
+        // A quick soft "zip" as the stinger leaves: rounder and shorter than a buzz, so a
+        // hornet shooting often doesn't grate.
+        this.slide(bus, t, 'triangle', 620 * p, 380 * p, 0.1, 0.09);
+        return this.slide(bus, t, 'sine', 1240 * p, 760 * p, 0.07, 0.03);
       case 'crowCaw':
         this.slide(bus, t, 'sawtooth', 900 * p, 520 * p, 0.22, 0.18);
         this.burst(bus, t, 0.22, 1500 * p, 0.25, 'bandpass');

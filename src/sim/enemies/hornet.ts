@@ -1,4 +1,4 @@
-import { approach, moveBody } from '../body';
+import { approach } from '../body';
 import type { Attack } from '../combat';
 import { DT } from '../loop';
 import type { Sim } from '../sim';
@@ -32,6 +32,11 @@ export const HORNET = {
   /** A touch bigger than the drawn body, so a jumping slash or shuriken connects. */
   halfW: 0.4,
   height: 0.65,
+  /**
+   * What it moves through the world with: big enough to hold the drawn hornet, wings and all,
+   * so it never pokes into a roof or wall. Hits still use the smaller body.
+   */
+  hull: { halfW: 0.85, below: 0.05, height: 0.93 },
 } as const;
 
 /**
@@ -42,6 +47,7 @@ export class Hornet extends Enemy {
   readonly kind = 'hornet' as const;
   state: HornetState = 'hover';
   protected override readonly flies = true;
+  protected override readonly hull = HORNET.hull;
   /** Ticks since the last shot (or since it arrived). */
   private reload = 0;
 
@@ -68,7 +74,7 @@ export class Hornet extends Enemy {
   protected override fall(sim: Sim): void {
     const b = this.body;
     b.vy = approach(b.vy, 0, HORNET.accel * DT);
-    moveBody(b, sim.world, DT);
+    this.move(sim);
   }
 
   protected think(sim: Sim): void {
@@ -101,7 +107,7 @@ export class Hornet extends Enemy {
     const wantVy = Math.max(-maxY, Math.min(maxY, (ty - b.y) * (tired ? 6 : 3)));
     b.vx = approach(b.vx, wantVx, HORNET.accel * DT);
     b.vy = approach(b.vy, wantVy, HORNET.accel * (tired ? 2 : 1) * DT);
-    moveBody(b, sim.world, DT);
+    this.move(sim);
 
     if (this.state === 'hover') {
       this.reload++;
