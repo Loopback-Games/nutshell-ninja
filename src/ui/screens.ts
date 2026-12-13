@@ -1,0 +1,209 @@
+import type { Difficulty } from '../sim/difficulty';
+import { SIM_HZ } from '../sim/loop';
+import type { RunResults } from '../sim/results';
+
+/** One selectable row: Enter or A activates it, Left/Right adjusts it. */
+export interface MenuItem {
+  el: HTMLElement;
+  activate?: () => void;
+  adjust?: (dir: -1 | 1) => void;
+  /** Re-reads the value it shows (after a setting changed elsewhere). */
+  refresh?: () => void;
+}
+
+export interface Menu {
+  el: HTMLElement;
+  items: MenuItem[];
+  /** Esc or B. Absent: nothing to go back to. */
+  back?: () => void;
+}
+
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls = '',
+  text = '',
+): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+export function action(label: string, activate: () => void): MenuItem {
+  const b = el('button', 'nn-item nn-outline', label);
+  b.type = 'button';
+  return { el: b, activate };
+}
+
+/** A row that steps through options: Left/Right step, Enter steps forward. */
+export function cycler<T extends string>(
+  label: string,
+  options: ReadonlyArray<{ value: T; label: string }>,
+  get: () => T,
+  set: (v: T) => void,
+): MenuItem {
+  const b = el('button', 'nn-item nn-outline');
+  b.type = 'button';
+  const value = el('span', 'value');
+  b.append(el('span', '', label), value);
+  const refresh = () => {
+    value.textContent = options.find((o) => o.value === get())?.label ?? '';
+  };
+  const adjust = (dir: -1 | 1) => {
+    const i = options.findIndex((o) => o.value === get());
+    const next = options[(i + dir + options.length) % options.length];
+    if (next) set(next.value);
+    refresh();
+  };
+  refresh();
+  return { el: b, adjust, activate: () => adjust(1), refresh };
+}
+
+/** A 0–1 volume row: Left/Right step by a tenth; the mouse can drag the range. */
+export function slider(label: string, get: () => number, set: (v: number) => void): MenuItem {
+  // A row, not a button: a range input may not sit inside a button.
+  const b = el('div', 'nn-item nn-outline');
+  const id = `nn-${label.toLowerCase().replace(/\W+/g, '-')}`;
+  const name = el('label', '', label);
+  name.htmlFor = id;
+  const range = el('input');
+  range.type = 'range';
+  range.id = id;
+  range.min = '0';
+  range.max = '10';
+  range.step = '1';
+  b.append(name, range);
+  const refresh = () => {
+    range.value = String(Math.round(get() * 10));
+    range.setAttribute('aria-valuetext', `${Math.round(get() * 100)}%`);
+  };
+  range.addEventListener('input', () => {
+    set(Number(range.value) / 10);
+    refresh();
+  });
+  const adjust = (dir: -1 | 1) => {
+    set(Math.min(1, Math.max(0, Math.round(get() * 10 + dir) / 10)));
+    refresh();
+  };
+  refresh();
+  return { el: b, adjust, refresh };
+}
+
+export function menuList(items: MenuItem[]): HTMLUListElement {
+  const ul = el('ul', 'nn-menu');
+  for (const it of items) {
+    const li = el('li');
+    li.append(it.el);
+    ul.append(li);
+  }
+  return ul;
+}
+
+export const DIFFICULTY_OPTIONS: ReadonlyArray<{ value: Difficulty; label: string }> = [
+  { value: 'story', label: 'Story' },
+  { value: 'normal', label: 'Normal' },
+  { value: 'ninja', label: 'Ninja' },
+];
+
+export const DIFFICULTY_NOTES: Readonly<Record<Difficulty, string>> = {
+  story: 'Extra acorns of health, gentler foes, and combos on a held button.',
+  normal: 'The adventure as intended.',
+  ninja: 'Fierce foes, fewer acorns, and a badger who only flinches at parries.',
+};
+
+export function buildTitle(
+  artUrl: string,
+  hooks: {
+    start: () => void;
+    getDifficulty: () => Difficulty;
+    setDifficulty: (d: Difficulty) => void;
+    settings: () => void;
+  },
+): Menu {
+  const root = el('section', 'nn-screen nn-title');
+  root.dataset.screen = 'title';
+  root.setAttribute('aria-label', 'Title');
+  root.style.backgroundImage = `url("${encodeURI(artUrl)}")`;
+  const col = el('div', 'nn-title-col');
+  const logo = el('h1', 'nn-logo');
+  logo.setAttribute('aria-label', 'Nutshell Ninja');
+  for (const word of ['Nutshell', 'Ninja']) {
+    // Two copies of each line in one box: the ink stroke underneath, the gradient on top.
+    const line = el('span', 'nn-logo-line');
+    line.setAttribute('aria-hidden', 'true');
+    line.append(el('span', 'nn-logo-stroke', word), el('span', 'nn-logo-fill', word));
+    logo.append(line);
+  }
+  const note = el('p', 'nn-note nn-outline');
+  const difficulty = cycler('Difficulty', DIFFICULTY_OPTIONS, hooks.getDifficulty, (d) => {
+    hooks.setDifficulty(d);
+    note.textContent = DIFFICULTY_NOTES[d];
+  });
+  note.textContent = DIFFICULTY_NOTES[hooks.getDifficulty()];
+  const items = [action('Start', hooks.start), difficulty, action('Settings', hooks.settings)];
+  col.append(logo, menuList(items), note);
+  root.append(col);
+  return { el: root, items };
+}
+
+export function buildPause(hooks: {
+  resume: () => void;
+  restart: () => void;
+  settings: () => void;
+  quit: () => void;
+}): Menu {
+  const root = el('section', 'nn-screen nn-dim');
+  root.dataset.screen = 'paused';
+  const panel = el('div', 'nn-panel');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Paused');
+  const items = [
+    action('Resume', hooks.resume),
+    action('Restart from Checkpoint', hooks.restart),
+    action('Settings', hooks.settings),
+    action('Quit to Title', hooks.quit),
+  ];
+  panel.append(el('h2', 'nn-outline', 'Paused'), menuList(items));
+  root.append(panel);
+  return { el: root, items, back: hooks.resume };
+}
+
+export function formatTime(ticks: number): string {
+  const total = ticks / SIM_HZ;
+  const m = Math.floor(total / 60);
+  const s = Math.floor(total % 60);
+  const cs = Math.floor((total * 100) % 100);
+  return `${m}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+export function buildResults(
+  levelName: string,
+  r: RunResults,
+  newBest: boolean,
+  hooks: { replay: () => void; title: () => void },
+): Menu {
+  const root = el('section', 'nn-screen nn-dim');
+  root.dataset.screen = 'results';
+  const panel = el('div', 'nn-panel');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Results');
+  const grid = el('div', 'nn-results');
+  const rank = el('div', 'nn-rank nn-outline', r.rank);
+  rank.setAttribute('aria-label', `Rank ${r.rank}`);
+  const stats = el('dl', 'nn-stats nn-outline');
+  const rows: Array<[string, string]> = [
+    ['Time', formatTime(r.timeTicks)],
+    ['Acorns', `${r.acorns} / ${r.acornsTotal}`],
+    ['Golden acorns', `${r.golden} / ${r.goldenTotal}`],
+    ['Best combo', String(r.bestCombo)],
+    ['Deaths', String(r.deaths)],
+  ];
+  for (const [k, v] of rows) stats.append(el('dt', '', k), el('dd', '', v));
+  const items = [action('Replay Level', hooks.replay), action('Title', hooks.title)];
+  grid.append(rank, stats);
+  if (newBest) grid.append(el('p', 'nn-new-best nn-outline', 'New best!'));
+  grid.append(menuList(items));
+  panel.append(el('h2', 'nn-outline', `${levelName} cleared!`), grid);
+  root.append(panel);
+  return { el: root, items };
+}

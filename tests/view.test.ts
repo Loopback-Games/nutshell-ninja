@@ -150,6 +150,17 @@ describe('SideCamera', () => {
     expect(cam.position.x).toBeLessThanOrEqual(110);
   });
 
+  it('reset snaps to the next target instead of gliding there', () => {
+    const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
+    const side = new SideCamera(cam);
+    side.lock({ minX: 376, maxX: 406, minY: -3.4, maxY: 20 });
+    for (let i = 0; i < 300; i++) side.follow({ x: 390, y: 0 }, 1, 0, 1 / 60, { x: 400, y: 0 });
+    side.reset();
+    side.follow({ x: 3, y: 0 }, 1, 0, 1 / 60);
+    expect(cam.position.x).toBeCloseTo(3, 0);
+    expect(cam.position.z).toBeCloseTo(12.5, 3);
+  });
+
   it('vertical dead zone ignores small hops', () => {
     const cam = new PerspectiveCamera(30, 1, 0.1, 500);
     const side = new SideCamera(cam);

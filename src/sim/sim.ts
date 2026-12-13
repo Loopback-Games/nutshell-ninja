@@ -94,6 +94,10 @@ export class Sim {
   /** The arena while its walls are closed. */
   arenaLocked: Box | null = null;
   bossDefeated = false;
+  /** The tick the boss fell: the run's clear time. */
+  finishTick: number | null = null;
+  /** Knockouts and fatal falls this run. */
+  deaths = 0;
   private arenaWalls: Collider[] = [];
 
   constructor(
@@ -205,7 +209,10 @@ export class Sim {
     const p = this.player;
     if (this.thornGrace > 0) this.thornGrace--;
     if (p.state === 'ko') {
-      if (++this.koTicks >= KO_LIE_TICKS) this.startRespawn(true);
+      if (++this.koTicks >= KO_LIE_TICKS) {
+        this.deaths++;
+        this.startRespawn(true);
+      }
       return;
     }
     collectPickups(this);
@@ -216,6 +223,7 @@ export class Sim {
       p.health = Math.max(0, p.health - WATER_DAMAGE);
       this.style.onHurt();
       this.emit('splash', x, y, { damage: WATER_DAMAGE });
+      if (p.health <= 0) this.deaths++;
       this.startRespawn(p.health <= 0);
     } else if (p.body.hazard === 'thorns' && this.thornGrace === 0 && !p.invulnerable) {
       this.thornGrace = THORN_GRACE_TICKS;
@@ -258,11 +266,18 @@ export class Sim {
 
   private defeatBoss(): void {
     this.bossDefeated = true;
+    this.finishTick = this.tick;
     for (const w of this.arenaWalls) this.world.remove(w);
     this.arenaWalls = [];
     this.arenaLocked = null;
     const b = this.boss?.body;
     this.emit('bossDefeated', b?.x ?? 0, b?.y ?? 0);
+  }
+
+  /** The pause menu's Restart from Checkpoint: a full reset that is not counted as a death. */
+  restartFromCheckpoint(): void {
+    if (this.respawning > 0) return;
+    this.startRespawn(true);
   }
 
   private startRespawn(full: boolean): void {

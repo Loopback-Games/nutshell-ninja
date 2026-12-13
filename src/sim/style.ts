@@ -3,6 +3,13 @@ export type StyleRank = 'D' | 'C' | 'B' | 'A' | 'S';
 const COMBO_RESET_TICKS = 240;
 const DECAY_AFTER_TICKS = 180;
 
+const RANK_ORDER: readonly StyleRank[] = ['D', 'C', 'B', 'A', 'S'];
+
+/** 0 for D up to 4 for S. */
+export function rankIndex(r: StyleRank): number {
+  return RANK_ORDER.indexOf(r);
+}
+
 export function rankFor(points: number): StyleRank {
   if (points >= 3500) return 'S';
   if (points >= 2000) return 'A';
@@ -18,6 +25,8 @@ export class StyleMeter {
   rank: StyleRank = 'D';
   /** Best combo this run, for the results screen. */
   bestCombo = 0;
+  /** Best style rank reached this run, for the level rank. */
+  bestRank: StyleRank = 'D';
   private idle = 0;
   private lastMove = '';
   private repeats = 0;
@@ -32,6 +41,7 @@ export class StyleMeter {
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     this.idle = 0;
     this.rank = rankFor(this.points);
+    if (rankIndex(this.rank) > rankIndex(this.bestRank)) this.bestRank = this.rank;
   }
 
   onHurt(): void {

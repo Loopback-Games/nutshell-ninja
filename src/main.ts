@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   Color,
   FogExp2,
+  Group,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -46,13 +47,21 @@ import { PerfOverlay, rendererName } from './view/perf';
 import { PostStack } from './view/post';
 import { isPreset, presetForRenderer, QUALITY } from './view/quality';
 import { createRenderer } from './view/renderer';
+import { has } from './sim/input';
+import { runResults } from './sim/results';
+import { SIM_HZ } from './sim/loop';
+import type { Difficulty } from './sim/difficulty';
+import { Ui } from './ui/ui';
+import { loadSave } from './ui/storage';
 
 /** How far below the arena floor the locked camera may still look. */
 const CAMERA_FLOOR_MARGIN = 3.4;
+/** The victory moment between the badger falling and the results screen. */
+const VICTORY_TICKS = 3 * SIM_HZ;
 
 declare global {
   interface Window {
-    __nn?: { sim: Sim; preset: string; gpu: string; camera: PerspectiveCamera };
+    __nn?: { sim: Sim; preset: string; gpu: string; camera: PerspectiveCamera; ui: Ui };
   }
 }
 
@@ -88,7 +97,8 @@ async function boot(): Promise<void> {
   const params = new URLSearchParams(window.location.search);
   const gpu = rendererName(renderer);
   const asked = params.get('quality');
-  const preset = isPreset(asked) ? asked : presetForRenderer(gpu);
+  const saved = loadSave(window.localStorage).settings.preset;
+  const preset = isPreset(asked) ? asked : isPreset(saved) ? saved : presetForRenderer(gpu);
   const quality = { ...QUALITY[preset] };
   // Dev knobs for perf work: ?gtao=off|half|full&bloom=…&outlines=off override the preset.
   for (const k of ['gtao', 'bloom'] as const) {
@@ -101,12 +111,13 @@ async function boot(): Promise<void> {
   const sideCam = new SideCamera(camera);
   const lights = createLighting(scene, quality);
   const post = new PostStack(renderer, scene, camera, quality);
-  const ui = document.querySelector<HTMLElement>('#ui');
-  const perf = params.has('perf') && ui ? new PerfOverlay(ui, gpu, preset) : null;
+  const uiRoot = document.querySelector<HTMLElement>('#ui');
+  if (!uiRoot) throw new Error('missing #ui overlay');
+  const perf = params.has('perf') ? new PerfOverlay(uiRoot, gpu, preset) : null;
 
   // ?level=sandbox keeps the movement test bed reachable.
   const level = params.get('level') === 'sandbox' ? sandbox : whisperingOaks;
-  const sim = new Sim(level, 'normal', 1);
+  let sim = new Sim(level, 'normal', 1);
   const base = import.meta.env.BASE_URL;
   const loader = new TextureLoader();
   const tex = (path: string) => loader.loadAsync(`${base}${path}`);
@@ -171,11 +182,14 @@ async function boot(): Promise<void> {
   scene.add(hazel.root);
 
   const badger = await loadBadgerView(quality.outlines);
-  const enemies = new EnemyViews(scene, quality.outlines, badger);
-  const arenaView = level.arena ? new ArenaView(scene, level.arena) : null;
   const fx = new Fx(scene, quality.particleMul);
-  const throwables = new ThrowablesView(scene);
-  const pickups = new PickupsView(scene, sim);
+  // Everything that belongs to one run lives in one group, rebuilt on Start, Replay or Quit.
+  let runGroup = new Group();
+  let enemies = new EnemyViews(runGroup, quality.outlines, badger);
+  let arenaView = level.arena ? new ArenaView(runGroup, level.arena) : null;
+  let throwables = new ThrowablesView(runGroup);
+  let pickups = new PickupsView(runGroup, sim);
+  scene.add(runGroup);
   const fade = document.createElement('div');
   fade.className = 'fade';
   fade.setAttribute('aria-hidden', 'true');
@@ -188,10 +202,57 @@ async function boot(): Promise<void> {
   const prev = new Vector2(sim.player.body.x, sim.player.body.y);
   const curr = prev.clone();
 
+  function newRun(difficulty: Difficulty): void {
+    scene.remove(runGroup);
+    runGroup.traverse((o) => {
+      if (o instanceof Mesh) o.geometry.dispose();
+    });
+    sim = new Sim(level, difficulty, 1);
+    runGroup = new Group();
+    enemies = new EnemyViews(runGroup, quality.outlines, badger);
+    arenaView = level.arena ? new ArenaView(runGroup, level.arena) : null;
+    throwables = new ThrowablesView(runGroup);
+    pickups = new PickupsView(runGroup, sim);
+    scene.add(runGroup);
+    enemies.afterStep(sim);
+    throwables.afterStep(sim);
+    prev.set(sim.player.body.x, sim.player.body.y);
+    curr.copy(prev);
+    sideCam.reset();
+    ui.hud.reset();
+    fadeIn = 1;
+  }
+
+  const ui = new Ui(uiRoot, {
+    input,
+    storage: window.localStorage,
+    getPads: () => navigator.getGamepads(),
+    onStart: (d) => newRun(d),
+    onReplay: () => newRun(sim.difficulty),
+    onQuitToTitle: () => newRun(ui.settings.difficulty),
+    onRestartCheckpoint: () => sim.restartFromCheckpoint(),
+    // Volumes reach the mixer once audio exists; difficulty and quality apply on the next run.
+    onSettings: () => undefined,
+  });
+  // A hidden tab pauses the game rather than letting the world run on without the player.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) ui.pause();
+  });
+
   const loop = new FixedLoop(
     () => {
+      const frame = input.sample();
+      if (has(frame.pressed, 'pause') && ui.screen === 'playing') {
+        ui.pause();
+        return;
+      }
+      if (ui.screen !== 'playing') return;
+      if (sim.finishTick !== null && sim.tick - sim.finishTick >= VICTORY_TICKS) {
+        ui.showResults(level.id, level.name, runResults(sim));
+        return;
+      }
       prev.copy(curr);
-      sim.step(input.sample());
+      sim.step(frame);
       curr.set(sim.player.body.x, sim.player.body.y);
       enemies.afterStep(sim);
       throwables.afterStep(sim);
@@ -276,14 +337,30 @@ async function boot(): Promise<void> {
   renderer.setAnimationLoop((now: number) => {
     frameDt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    loop.advance(frameDt);
-    // Impact freeze holds the pose too.
-    hazel.update(sim.hitstop > 0 ? 0 : frameDt);
+    ui.update();
+    const live = ui.screen === 'playing';
+    loop.advance(live ? frameDt : 0);
+    ui.updateHud(sim, input.lastDevice);
+    // Impact freeze and menus hold the pose too.
+    hazel.update(sim.hitstop > 0 || !live ? 0 : frameDt);
     fx.update(frameDt);
     post.render();
     perf?.push(frameDt * 1000);
   });
-  window.__nn = { sim, preset, gpu, camera };
+  window.__nn = {
+    get sim() {
+      return sim;
+    },
+    preset,
+    gpu,
+    camera,
+    ui,
+  };
+  // ?start skips the title (screenshots, perf runs); everyone else lands on it.
+  if (params.has('start')) {
+    newRun(ui.settings.difficulty);
+    ui.play();
+  } else ui.showTitle();
   document.body.dataset.ready = 'true';
 }
 

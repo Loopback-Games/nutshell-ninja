@@ -107,6 +107,13 @@ export class SideCamera {
     return this.fd.x;
   }
 
+  /** A new run: unlock, and snap to the next target rather than gliding across the level. */
+  reset(): void {
+    this.bounds = null;
+    this.focusY = null;
+    this.lookahead = 0;
+  }
+
   lock(bounds: Box | null): void {
     this.bounds = bounds;
   }

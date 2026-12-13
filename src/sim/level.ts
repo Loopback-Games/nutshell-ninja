@@ -37,6 +37,8 @@ export interface LevelDef {
     kind: 'prompt' | 'arenaLock' | 'bossStart' | 'music';
     value: string;
   }>;
+  /** A good clear time, for the level rank. Defaults to DEFAULT_PAR_TICKS. */
+  parTicks?: number;
   /** Standing spots the validator must be able to connect with real jumps. */
   route: Array<{ from: Vec2; to: Vec2 }>;
   sections: Array<{ id: string; fromX: number; toX: number; mood: SectionMood }>;
