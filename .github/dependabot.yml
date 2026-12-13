@@ -6,6 +6,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # The types follow the Node runtime pinned in mise.toml. A newer major would type-check
+      # APIs that the pinned runtime does not have, so moving it goes with a runtime upgrade.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     groups:
       npm:
         patterns: ['*']
