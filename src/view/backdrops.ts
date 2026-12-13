@@ -9,6 +9,7 @@ import {
   type PerspectiveCamera,
   type Texture,
 } from 'three';
+import { FX_LAYER } from './post';
 
 export type BackdropLayer = 'sky' | 'far' | 'mid' | 'near';
 
@@ -62,6 +63,7 @@ export class Backdrops {
         fog: spec.fog,
       });
       const mesh = new Mesh(geo, mat);
+      mesh.layers.set(FX_LAYER);
       mesh.renderOrder = -10 + i;
       mesh.frustumCulled = false;
       this.root.add(mesh);

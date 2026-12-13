@@ -50,12 +50,15 @@ export class Beetle extends Enemy {
 
   onHit(attack: Attack, damage: number): number {
     const dealt = this.state === 'flipped' ? damage * 2 : damage;
-    if (attack.launches) this.flip();
+    if (attack.launches || attack.explosive) this.flip();
     return dealt;
   }
 
-  override attacks(sim: Sim): Attack[] {
-    if (this.hitstun > 0 || this.stunned > 0 || this.health <= 0) return [];
+  protected override calm(): void {
+    if (this.state === 'rear' || this.state === 'charge') this.enter('recover');
+  }
+
+  protected override strike(sim: Sim): Attack[] {
     if (this.state === 'charge') {
       return [this.contact(sim, BEETLE.contactDamage, this.chargeSerial * 2, true)];
     }

@@ -1,9 +1,21 @@
 import type { Player } from '../sim/player';
 import type { AnimKey } from './clip-map';
 
+/** The first ticks after a throw restart the throw clip. */
+const THROW_RESTART_FROM = 19;
+
 /** Which animation the player's sim state shows; `restart` replays a one-shot on entry. */
 export function animForPlayer(p: Player): { key: AnimKey; restart: boolean } {
   const entered = p.stateTicks <= 1;
+  const freeHands =
+    p.state === 'idle' ||
+    p.state === 'run' ||
+    p.state === 'jump' ||
+    p.state === 'fall' ||
+    p.state === 'glide';
+  if (freeHands && (p.throwAnim > 0 || p.bombCharge >= 0)) {
+    return { key: 'throw', restart: p.throwAnim >= THROW_RESTART_FROM };
+  }
   switch (p.state) {
     case 'idle':
       return { key: 'idle', restart: false };

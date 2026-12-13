@@ -7,6 +7,17 @@ import type { LevelDef } from './level';
 import { Player } from './player';
 import { Rng } from './rng';
 import { StyleMeter } from './style';
+import {
+  AMMO_KINDS,
+  AmmoDrop,
+  CONFUSE_LINGER_TICKS,
+  DROP_CHANCE,
+  PROJECTILE_HIT_BASE,
+  Projectile,
+  type AmmoKind,
+  type Cloud,
+  type ProjectileKind,
+} from './throwables';
 
 export interface SimEvent {
   type: string;
@@ -33,6 +44,9 @@ export class Sim {
   readonly params: DifficultyParams;
   readonly style = new StyleMeter();
   readonly actors: Actor[] = [];
+  readonly projectiles: Projectile[] = [];
+  readonly clouds: Cloud[] = [];
+  readonly drops: AmmoDrop[] = [];
   rng: Rng;
   /** Ticks left in which nothing moves (impact freeze). */
   hitstop = 0;
@@ -64,6 +78,26 @@ export class Sim {
     this.actors.push(a);
   }
 
+  addProjectile(
+    kind: ProjectileKind,
+    team: 'player' | 'enemy',
+    ownerId: number,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+  ): Projectile {
+    const p = new Projectile(this.nextId++, kind, team, ownerId, x, y, vx, vy, this.tick);
+    this.projectiles.push(p);
+    return p;
+  }
+
+  spawnDrop(kind: AmmoKind, x: number, y: number): AmmoDrop {
+    const d = new AmmoDrop(this.nextId++, kind, x, y);
+    this.drops.push(d);
+    return d;
+  }
+
   step(input: InputFrame): void {
     if (this.hitstop > 0) {
       this.hitstop--;
@@ -78,11 +112,23 @@ export class Sim {
     const actorsRun = !slow || this.tick % 2 === 0;
 
     this.stepPlayer(frame);
+    this.stepClouds();
     if (actorsRun) for (const a of this.actors) a.update(this);
     for (let i = this.actors.length - 1; i >= 0; i--) {
-      if (this.actors[i]?.removed) this.actors.splice(i, 1);
+      const a = this.actors[i];
+      if (!a?.removed) continue;
+      this.actors.splice(i, 1);
+      if (this.rng.next() < DROP_CHANCE) {
+        const kind = AMMO_KINDS[this.rng.int(0, AMMO_KINDS.length)] ?? 'shurikens';
+        this.spawnDrop(kind, a.body.x, a.body.y + 0.2);
+      }
     }
+    // Iterate by index: a pinecone adds bomblets while the list is being updated.
+    for (let i = 0; i < this.projectiles.length; i++) this.projectiles[i]?.update(this);
+    for (const d of this.drops) d.update(this);
     this.resolveCombat(actorsRun);
+    prune(this.projectiles);
+    prune(this.drops);
     this.style.update();
     this.tick++;
   }
@@ -118,22 +164,89 @@ export class Sim {
     }
     for (const cue of p.cues) this.emit(cue, p.body.x, p.body.y);
     p.cues.length = 0;
+    for (const t of p.throws) {
+      this.addProjectile(t.kind, 'player', p.id, t.x, t.y, t.vx, t.vy);
+      this.emit('throw', t.x, t.y, { kind: t.kind });
+    }
+    p.throws.length = 0;
     if (!wasGrounded && p.body.grounded) this.emit('land', p.body.x, p.body.y);
+  }
+
+  /** Puffball clouds tick down and confuse every actor inside them. */
+  private stepClouds(): void {
+    for (let i = this.clouds.length - 1; i >= 0; i--) {
+      const c = this.clouds[i];
+      if (!c) continue;
+      if (--c.ticks <= 0) {
+        this.clouds.splice(i, 1);
+        continue;
+      }
+      for (const a of this.actors) {
+        const b = a.body;
+        if (Math.hypot(b.x - c.x, b.y + b.height / 2 - c.y) <= c.radius) {
+          a.confuse?.(CONFUSE_LINGER_TICKS);
+        }
+      }
+    }
+  }
+
+  /** Applies a landed hit to an actor: damage, knockback, hitstop, style and the event. */
+  landHit(target: Actor, atk: Attack, damage: number, moveName: string): void {
+    const dealt = target.onHit?.(atk, damage) ?? damage;
+    target.health -= dealt;
+    applyKnockback(target, atk);
+    this.hitstop = Math.max(this.hitstop, atk.hitstopTicks);
+    this.style.onHit(moveName, dealt);
+    this.emit('hit', target.body.x, target.body.y + target.body.height / 2, {
+      target: target.id,
+      damage: dealt,
+      move: moveName,
+      hitstop: atk.hitstopTicks,
+    });
+  }
+
+  private projectileFor(atk: Attack): Projectile | undefined {
+    if (atk.hitId < PROJECTILE_HIT_BASE) return undefined;
+    return this.projectiles.find((p) => p.id === atk.hitId - PROJECTILE_HIT_BASE);
   }
 
   private resolveCombat(actorsRun: boolean): void {
     const p = this.player;
     const mine = p.activeAttacks();
+    const shots: Attack[] = [];
     const theirs: Attack[] = [];
+    for (const pr of this.projectiles) {
+      const at = pr.attack();
+      if (!at) continue;
+      if (pr.team === 'player') shots.push(at);
+      else theirs.push(at);
+    }
     if (actorsRun) {
       const mul = this.params.enemyDamageMul;
       for (const a of this.actors) {
+        if ((a.confused ?? 0) > 0) continue;
         for (const at of a.attacks(this)) {
           theirs.push({ ...at, damage: Math.max(1, Math.round(at.damage * mul)) });
         }
       }
       // Attack windows are contiguous, so with nothing active no recorded hit can recur.
-      if (mine.length === 0 && theirs.length === 0) this.landed.clear();
+      // Projectile hit ids are never reused, so they need no such care.
+      if (mine.length === 0 && theirs.length === 0 && shots.length === 0) this.landed.clear();
+    }
+
+    for (const h of resolveHits(shots, this.actors, this.landed)) {
+      const target = this.actors.find((a) => a.id === h.targetId);
+      const atk = shots.find((a) => a.hitId === h.hitId);
+      if (!target || !atk) continue;
+      const pr = this.projectileFor(atk);
+      if (pr) pr.removed = true;
+      if (h.shielded) {
+        this.emit('shellBlock', target.body.x, target.body.y + target.body.height / 2, {
+          target: target.id,
+        });
+        continue;
+      }
+      this.landHit(target, atk, h.damage, 'shuriken');
     }
 
     const moveName = p.move?.name ?? '';
@@ -149,22 +262,14 @@ export class Sim {
         this.emit('shellBlock', x, y + target.body.height / 2, { target: target.id });
         continue;
       }
-      const dealt = target.onHit?.(atk, h.damage) ?? h.damage;
-      target.health -= dealt;
-      applyKnockback(target, atk);
-      this.hitstop = Math.max(this.hitstop, atk.hitstopTicks);
-      this.style.onHit(moveName, dealt);
-      this.emit('hit', x, y + target.body.height / 2, {
-        target: target.id,
-        damage: dealt,
-        move: moveName,
-        hitstop: atk.hitstopTicks,
-      });
+      this.landHit(target, atk, h.damage, moveName);
     }
 
     for (const h of resolveHits(theirs, [p], this.landed)) {
       const atk = theirs.find((a) => a.ownerId === h.attackerId && a.hitId === h.hitId);
       if (!atk) continue;
+      const shot = this.projectileFor(atk);
+      if (shot) shot.removed = true;
       const { x, y } = p.body;
       if (h.parried) {
         const attacker = this.actors.find((a) => a.id === h.attackerId);
@@ -187,4 +292,9 @@ export class Sim {
       this.emit(result === 'ko' ? 'playerKo' : 'playerHurt', x, y, { damage: h.damage });
     }
   }
+}
+
+/** Removes entries flagged `removed`, in place. */
+function prune(list: Array<{ removed: boolean }>): void {
+  for (let i = list.length - 1; i >= 0; i--) if (list[i]?.removed) list.splice(i, 1);
 }

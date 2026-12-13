@@ -73,6 +73,20 @@ describe('animForPlayer', () => {
     expect(animForPlayer(p)).toEqual({ key: 'heavy', restart: true });
     p.move = null;
   });
+
+  it('a throw or an aimed bomb shows the throw pose', () => {
+    p.state = 'run';
+    p.stateTicks = 30;
+    p.throwAnim = 20;
+    expect(animForPlayer(p)).toEqual({ key: 'throw', restart: true });
+    p.throwAnim = 5;
+    expect(animForPlayer(p)).toEqual({ key: 'throw', restart: false });
+    p.throwAnim = 0;
+    p.bombCharge = 10;
+    expect(animForPlayer(p).key).toBe('throw');
+    p.bombCharge = -1;
+    expect(animForPlayer(p).key).toBe('run');
+  });
 });
 
 describe('SideCamera', () => {

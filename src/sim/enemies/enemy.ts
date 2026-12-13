@@ -7,6 +7,8 @@ import { TUNING } from '../tuning';
 
 /** How long a defeated enemy stays (tumbling) before it is removed. */
 export const KO_TICKS = 45;
+const WANDER_SPEED = 0.6;
+const WANDER_TURN_TICKS = 90;
 
 /** Shared enemy plumbing: hitstun, parry stun, KO and removal. Subclasses supply `think`. */
 export abstract class Enemy implements Actor {
@@ -19,6 +21,7 @@ export abstract class Enemy implements Actor {
   juggle = 0;
   hitstun = 0;
   stunned = 0;
+  confused = 0;
   removed = false;
   readonly body: Body;
   readonly home: { x: number; y: number };
@@ -68,11 +71,45 @@ export abstract class Enemy implements Actor {
       this.fall(sim);
       return;
     }
+    if (this.confused > 0) {
+      this.confused--;
+      this.wander(sim);
+      return;
+    }
     this.think(sim);
   }
 
-  attacks(_sim: Sim): Attack[] {
+  /** Nothing lands while the enemy is reeling, stunned, confused or down. */
+  attacks(sim: Sim): Attack[] {
+    if (this.hitstun > 0 || this.stunned > 0 || this.confused > 0 || this.health <= 0)
+      return [];
+    return this.strike(sim);
+  }
+
+  /** Puffball smoke: the enemy forgets what it was doing and starts wandering. */
+  confuse(ticks: number): void {
+    if (this.state === 'ko') return;
+    if (this.confused === 0) this.calm();
+    this.confused = Math.max(this.confused, ticks);
+  }
+
+  /** The hitboxes the enemy has out this tick, when it is able to attack at all. */
+  protected strike(_sim: Sim): Attack[] {
     return [];
+  }
+
+  /** Drops whatever attack was in progress (when confused). */
+  protected calm(): void {}
+
+  /** Aimless walking: slow, turning at walls, ledges and every WANDER_TURN_TICKS. */
+  protected wander(sim: Sim): void {
+    const b = this.body;
+    const turn = sim.tick % WANDER_TURN_TICKS === 0;
+    if (b.grounded && (turn || b.wall === this.facing || !this.groundAhead(sim))) {
+      this.facing = this.facing === 1 ? -1 : 1;
+    }
+    b.vx = this.facing * WANDER_SPEED * sim.params.enemySpeedMul;
+    this.fall(sim);
   }
 
   enter(s: this['state']): void {

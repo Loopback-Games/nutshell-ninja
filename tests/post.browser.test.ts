@@ -10,7 +10,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { applyStylized } from '../src/view/materials';
 import { addOutline } from '../src/view/outline';
-import { PostStack } from '../src/view/post';
+import { FX_LAYER, PostStack } from '../src/view/post';
 import { QUALITY } from '../src/view/quality';
 
 let renderer: WebGLRenderer | null = null;
@@ -71,5 +71,21 @@ describe('stylized materials', () => {
       true,
     );
     expect(r.getContext().getError()).toBe(0);
+  });
+
+  it('effects layer is drawn but hidden from ambient occlusion', () => {
+    const { r, scene, cam } = setup();
+    const post = new PostStack(r, scene, cam, QUALITY.high);
+    post.setSize(320, 240, 1);
+    cam.position.set(1, 2, 7);
+    cam.updateMatrixWorld();
+    post.render();
+    expect(cam.layers.isEnabled(FX_LAYER)).toBe(true);
+    const ao = post.aoCamera;
+    if (!ao) throw new Error('high preset has GTAO');
+    expect(ao.layers.isEnabled(FX_LAYER)).toBe(false);
+    expect(ao.layers.isEnabled(0)).toBe(true);
+    expect(ao.matrixWorld.equals(cam.matrixWorld)).toBe(true);
+    post.dispose();
   });
 });

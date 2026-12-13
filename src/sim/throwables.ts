@@ -1,0 +1,401 @@
+import { bodyBox, moveBody, approach, type Body } from './body';
+import { overlaps, slopeHeight, type Box, type CollisionWorld } from './collision';
+import type { Attack } from './combat';
+import type { Vec2 } from './level';
+import { DT } from './loop';
+import type { Sim } from './sim';
+import { TUNING } from './tuning';
+
+export type BombKind = 'acorn' | 'pinecone' | 'puffball';
+export type AmmoKind = 'shurikens' | BombKind;
+export type ProjectileKind = 'shuriken' | 'stinger' | BombKind | 'bomblet';
+
+export interface Inventory {
+  shurikens: number;
+  bombs: Record<BombKind, number>;
+}
+
+export const INVENTORY_MAX: Inventory = {
+  shurikens: 10,
+  bombs: { acorn: 5, pinecone: 3, puffball: 2 },
+};
+export const INVENTORY_START: Inventory = {
+  shurikens: 10,
+  bombs: { acorn: 3, pinecone: 1, puffball: 1 },
+};
+export const AMMO_KINDS: readonly AmmoKind[] = ['shurikens', 'acorn', 'pinecone', 'puffball'];
+/** How much one pickup of each kind restores. */
+export const AMMO_PICKUP: Readonly<Record<AmmoKind, number>> = {
+  shurikens: 5,
+  acorn: 1,
+  pinecone: 1,
+  puffball: 1,
+};
+/** Chance a defeated enemy leaves an ammo drop. */
+export const DROP_CHANCE = 0.35;
+
+/** Projectile hit ids start here, so they never collide with melee hit ids. */
+export const PROJECTILE_HIT_BASE = 1_000_000;
+
+export const SHURIKEN = { speed: 22, damage: 1, flinchTicks: 12, lifeTicks: 90 } as const;
+export const BOMB_GRAVITY = 30;
+export const MAX_CHARGE_TICKS = 96;
+const LAUNCH_ANGLE = (50 * Math.PI) / 180;
+const ACORN = { fuse: 144, radius: 2.2, damage: 4, knockback: 10 } as const;
+const BOMBLET = { speed: 7, radius: 1.4, damage: 2, knockback: 6, fuse: 120 } as const;
+const PINECONE_FUSE = 240;
+const PUFFBALL_FUSE = 60;
+export const CLOUD = { radius: 3, ticks: 480 } as const;
+/** A confused enemy stays confused this long after leaving a cloud. */
+export const CONFUSE_LINGER_TICKS = 30;
+const BOUNCE = 0.35;
+const ROLL_FRICTION = 8;
+
+const RADIUS: Readonly<Record<ProjectileKind, number>> = {
+  shuriken: 0.12,
+  stinger: 0.1,
+  acorn: 0.16,
+  pinecone: 0.18,
+  puffball: 0.2,
+  bomblet: 0.1,
+};
+
+/** What the player asks the sim to spawn; y is the projectile's bottom. */
+export interface ThrowSpec {
+  kind: 'shuriken' | BombKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+}
+
+export interface Cloud {
+  x: number;
+  y: number;
+  radius: number;
+  ticks: number;
+}
+
+/** Adds one pickup's worth of ammo, capped at INVENTORY_MAX. False if already full. */
+export function addAmmo(inv: Inventory, kind: AmmoKind, amount = AMMO_PICKUP[kind]): boolean {
+  if (kind === 'shurikens') {
+    if (inv.shurikens >= INVENTORY_MAX.shurikens) return false;
+    inv.shurikens = Math.min(INVENTORY_MAX.shurikens, inv.shurikens + amount);
+    return true;
+  }
+  if (inv.bombs[kind] >= INVENTORY_MAX.bombs[kind]) return false;
+  inv.bombs[kind] = Math.min(INVENTORY_MAX.bombs[kind], inv.bombs[kind] + amount);
+  return true;
+}
+
+/** Throw velocity for a bomb charged for `chargeTicks` (clamped to 0..96): speed 7..15 at 50°. */
+export function bombLaunchVelocity(chargeTicks: number, facing: 1 | -1): Vec2 {
+  const c = Math.min(MAX_CHARGE_TICKS, Math.max(0, chargeTicks)) / MAX_CHARGE_TICKS;
+  const speed = 7 + 8 * c;
+  return { x: facing * speed * Math.cos(LAUNCH_ANGLE), y: speed * Math.sin(LAUNCH_ANGLE) };
+}
+
+type Contact = 'none' | 'floor' | 'wall' | 'ceiling';
+
+function blocked(
+  world: CollisionWorld,
+  box: Box,
+  prevBottom: number,
+  falling: boolean,
+): boolean {
+  const cx = (box.minX + box.maxX) / 2;
+  for (const c of world.query(box)) {
+    if (c.kind === 'solid') {
+      if (overlaps(c.box, box)) return true;
+    } else if (c.kind === 'oneway') {
+      if (
+        falling &&
+        prevBottom >= c.box.maxY - 1e-4 &&
+        box.minY < c.box.maxY &&
+        c.box.minX < box.maxX &&
+        c.box.maxX > box.minX
+      )
+        return true;
+    } else if (c.kind === 'slope') {
+      const h = slopeHeight(c, cx);
+      if (h !== null && box.minY < h) return true;
+    }
+  }
+  return false;
+}
+
+function makeBody(kind: ProjectileKind, x: number, y: number, vx: number, vy: number): Body {
+  const r = RADIUS[kind];
+  return {
+    x,
+    y,
+    vx,
+    vy,
+    halfW: r,
+    height: 2 * r,
+    grounded: false,
+    wall: 0,
+    onOneWay: false,
+    hazard: null,
+  };
+}
+
+/** One tick of ballistic flight, X then Y. Shared by projectiles and the aiming arc. */
+function flyStep(b: Body, gravity: number, world: CollisionWorld): Contact {
+  b.vy = Math.max(b.vy - gravity * DT, -TUNING.maxFall);
+  let contact: Contact = 'none';
+  const nx = b.x + b.vx * DT;
+  if (blocked(world, bodyBox(b, nx, b.y), b.y, false)) contact = 'wall';
+  else b.x = nx;
+  const ny = b.y + b.vy * DT;
+  const falling = b.vy <= 0;
+  if (blocked(world, bodyBox(b, b.x, ny), b.y, falling)) {
+    if (falling) {
+      const top = world.surfaceUnder(b.x - b.halfW, b.x + b.halfW, b.x, b.y + 1e-3, ny - 1e-3);
+      if (top !== null) b.y = top;
+      contact = 'floor';
+    } else if (contact === 'none') {
+      contact = 'ceiling';
+    }
+  } else {
+    b.y = ny;
+  }
+  b.grounded = contact === 'floor';
+  return contact;
+}
+
+/**
+ * The flight path of an acorn bomb thrown with velocity v from `from` (its bottom-center),
+ * up to and including its first contact. Points are the bomb's center.
+ */
+export function predictArc(v: Vec2, from: Vec2, world: CollisionWorld, steps: number): Vec2[] {
+  const b = makeBody('acorn', from.x, from.y, v.x, v.y);
+  const r = RADIUS.acorn;
+  const out: Vec2[] = [{ x: b.x, y: b.y + r }];
+  for (let i = 0; i < steps; i++) {
+    const contact = flyStep(b, BOMB_GRAVITY, world);
+    out.push({ x: b.x, y: b.y + r });
+    if (contact !== 'none') break;
+  }
+  return out;
+}
+
+function center(b: Body): Vec2 {
+  return { x: b.x, y: b.y + b.height / 2 };
+}
+
+/** Damages and knocks back every enemy within `radius` of (x, y). */
+export function explode(
+  sim: Sim,
+  source: Projectile,
+  spec: { radius: number; damage: number; knockback: number; launches: boolean },
+): void {
+  const c = center(source.body);
+  const r = spec.radius;
+  const box: Box = { minX: c.x - r, maxX: c.x + r, minY: c.y - r, maxY: c.y + r };
+  for (const a of sim.actors) {
+    if (a.health <= 0 || a.invulnerable) continue;
+    const ab = bodyBox(a.body);
+    const nx = Math.min(Math.max(c.x, ab.minX), ab.maxX);
+    const ny = Math.min(Math.max(c.y, ab.minY), ab.maxY);
+    if (Math.hypot(nx - c.x, ny - c.y) > r) continue;
+    const t = center(a.body);
+    let dx = t.x - c.x;
+    if (Math.abs(dx) < 1e-3) dx = a.facing === 1 ? -1e-3 : 1e-3;
+    const dy = Math.max(0, t.y - c.y) + 0.6;
+    const len = Math.hypot(dx, dy);
+    const atk: Attack = {
+      ownerId: sim.player.id,
+      team: 'player',
+      box,
+      damage: spec.damage,
+      knockback: { x: (dx / len) * spec.knockback, y: (dy / len) * spec.knockback },
+      hitstopTicks: 8,
+      launches: spec.launches,
+      hitId: PROJECTILE_HIT_BASE + source.id,
+      parryable: false,
+      activeFromTick: sim.tick,
+      explosive: true,
+    };
+    sim.landHit(a, atk, spec.damage, 'bomb');
+  }
+  sim.emit('explode', c.x, c.y, { kind: source.kind, radius: r });
+}
+
+/** A thrown object: shurikens and stingers fly straight; bombs arc, bounce and go off. */
+export class Projectile {
+  readonly body: Body;
+  fuse: number;
+  age = 0;
+  removed = false;
+
+  constructor(
+    readonly id: number,
+    readonly kind: ProjectileKind,
+    readonly team: 'player' | 'enemy',
+    readonly ownerId: number,
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    readonly spawnTick = 0,
+  ) {
+    this.body = makeBody(kind, x, y, vx, vy);
+    this.fuse =
+      kind === 'acorn'
+        ? ACORN.fuse
+        : kind === 'pinecone'
+          ? PINECONE_FUSE
+          : kind === 'puffball'
+            ? PUFFBALL_FUSE
+            : kind === 'bomblet'
+              ? BOMBLET.fuse
+              : SHURIKEN.lifeTicks;
+  }
+
+  get straight(): boolean {
+    return this.kind === 'shuriken' || this.kind === 'stinger';
+  }
+
+  /** The hitbox of a straight-flying projectile; bombs hurt by exploding instead. */
+  attack(): Attack | null {
+    if (!this.straight || this.removed) return null;
+    const dir = this.body.vx >= 0 ? 1 : -1;
+    return {
+      ownerId: this.team === 'player' ? 0 : this.ownerId,
+      team: this.team,
+      box: bodyBox(this.body),
+      damage: SHURIKEN.damage,
+      knockback: { x: dir * 1.5, y: 0 },
+      hitstopTicks: 2,
+      launches: false,
+      hitId: PROJECTILE_HIT_BASE + this.id,
+      parryable: true,
+      activeFromTick: this.spawnTick,
+      hitstun: SHURIKEN.flinchTicks,
+    };
+  }
+
+  update(sim: Sim): void {
+    if (this.removed) return;
+    this.age++;
+    this.fuse--;
+    const b = this.body;
+    if (this.straight) {
+      if (flyStep(b, 0, sim.world) !== 'none') {
+        this.removed = true;
+        sim.emit('stick', b.x, b.y + b.halfW, { kind: this.kind });
+      } else if (this.fuse <= 0) {
+        this.removed = true;
+      }
+      return;
+    }
+
+    const vyBefore = b.vy - BOMB_GRAVITY * DT;
+    const contact = flyStep(b, BOMB_GRAVITY, sim.world);
+    const touchesEnemy =
+      this.team === 'player' &&
+      sim.actors.some((a) => a.health > 0 && overlaps(bodyBox(a.body), bodyBox(b)));
+
+    switch (this.kind) {
+      case 'acorn':
+        this.bounce(contact, vyBefore);
+        if (touchesEnemy || this.fuse <= 0) this.detonate(sim, { ...ACORN, launches: true });
+        break;
+      case 'bomblet':
+        if ((contact !== 'none' && this.age > 2) || touchesEnemy || this.fuse <= 0) {
+          this.detonate(sim, { ...BOMBLET, launches: false });
+        }
+        break;
+      case 'pinecone':
+        if (contact !== 'none' || touchesEnemy || this.fuse <= 0) this.split(sim);
+        break;
+      case 'puffball':
+        if (contact === 'floor' || this.fuse <= 0) {
+          this.removed = true;
+          const c = center(b);
+          sim.clouds.push({ x: c.x, y: c.y, radius: CLOUD.radius, ticks: CLOUD.ticks });
+          sim.emit('cloud', c.x, c.y, { radius: CLOUD.radius });
+        } else {
+          this.bounce(contact, vyBefore);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  private bounce(contact: Contact, vyBefore: number): void {
+    const b = this.body;
+    if (contact === 'wall') b.vx = -b.vx * 0.4;
+    if (contact === 'floor') {
+      b.vy = vyBefore < -3 ? -vyBefore * BOUNCE : 0;
+      b.vx = approach(b.vx, 0, ROLL_FRICTION * DT);
+    }
+    if (contact === 'ceiling') b.vy = 0;
+  }
+
+  private detonate(
+    sim: Sim,
+    spec: { radius: number; damage: number; knockback: number; launches: boolean },
+  ): void {
+    this.removed = true;
+    explode(sim, this, spec);
+  }
+
+  private split(sim: Sim): void {
+    this.removed = true;
+    const c = center(this.body);
+    for (const deg of [-30, 0, 30]) {
+      const a = (deg * Math.PI) / 180;
+      sim.addProjectile(
+        'bomblet',
+        'player',
+        sim.player.id,
+        c.x,
+        c.y,
+        Math.sin(a) * BOMBLET.speed,
+        Math.cos(a) * BOMBLET.speed,
+      );
+    }
+    sim.emit('split', c.x, c.y);
+  }
+}
+
+/** Ammo left by a defeated enemy; the player collects it by touching it, unless already full. */
+export class AmmoDrop {
+  readonly body: Body;
+  removed = false;
+
+  constructor(
+    readonly id: number,
+    readonly kind: AmmoKind,
+    x: number,
+    y: number,
+  ) {
+    this.body = {
+      x,
+      y,
+      vx: 0,
+      vy: 4,
+      halfW: 0.25,
+      height: 0.4,
+      grounded: false,
+      wall: 0,
+      onOneWay: false,
+      hazard: null,
+    };
+  }
+
+  update(sim: Sim): void {
+    const b = this.body;
+    if (!b.grounded) b.vy = Math.max(b.vy - TUNING.gravity * DT, -TUNING.maxFall);
+    moveBody(b, sim.world, DT);
+    const p = sim.player;
+    if (p.state === 'ko' || !overlaps(bodyBox(b), bodyBox(p.body))) return;
+    if (addAmmo(p.inventory, this.kind)) {
+      this.removed = true;
+      sim.emit('pickup', b.x, b.y, { kind: this.kind });
+    }
+  }
+}

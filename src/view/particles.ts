@@ -22,6 +22,7 @@ import {
   type Texture,
 } from 'three';
 import { Rng } from '../sim/rng';
+import { FX_LAYER } from './post';
 
 export type ParticleKind = 'leaves' | 'pollen' | 'fireflies';
 
@@ -202,6 +203,7 @@ export function makeGodRays(count: number, seed = 11): Object3D {
       fog: true,
     });
     const plane = new Mesh(new PlaneGeometry(w, h), mat);
+    plane.layers.set(FX_LAYER);
     plane.geometry.translate(0, -h / 2, 0);
     plane.position.set((i - count / 2) * rng.range(6, 9), rng.range(9, 13), rng.range(-12, -4));
     plane.rotation.z = rng.range(0.32, 0.45);

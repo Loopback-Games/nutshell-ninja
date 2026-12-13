@@ -35,6 +35,10 @@ export interface Actor extends Hurtable {
   stunned: number;
   /** Set once the actor should leave the sim (after its KO plays out). */
   removed?: boolean;
+  /** Ticks left of puffball confusion: no attacks, aimless wandering. */
+  confused?: number;
+  /** Puffball smoke reached the actor; keep it confused at least this long. */
+  confuse?(ticks: number): void;
   update(sim: Sim): void;
   attacks(sim: Sim): Attack[];
   /** Reacts to a landed hit and returns the damage it actually takes. */
@@ -56,6 +60,10 @@ export interface Attack {
   activeFromTick: number;
   /** Ignores a held block (boss attacks). A parry still works if `parryable`. */
   unblockable?: boolean;
+  /** A bomb blast: flips shelled enemies whatever side it comes from. */
+  explosive?: boolean;
+  /** Overrides the damage-based hitstun (a shuriken's short flinch). */
+  hitstun?: number;
 }
 
 export interface HitEvent {
@@ -116,7 +124,7 @@ export function applyKnockback(t: Hurtable, a: Attack): void {
   t.body.vx = a.knockback.x;
   t.body.vy = ky;
   if (ky > 0) t.body.grounded = false;
-  t.hitstun = Math.max(t.hitstun, hitstunFor(a.damage));
+  t.hitstun = Math.max(t.hitstun, a.hitstun ?? hitstunFor(a.damage));
 }
 
 /** One tick of a target in hitstun: floaty juggle gravity aloft, friction on the ground. */

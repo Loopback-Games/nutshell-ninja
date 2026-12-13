@@ -6,6 +6,15 @@ import { has, type Action, type InputFrame } from './input';
 import type { Vec2 } from './level';
 import { DT } from './loop';
 import { MOVES, type MoveDef, type MoveName, type Weapon } from './moves';
+import {
+  bombLaunchVelocity,
+  INVENTORY_START,
+  MAX_CHARGE_TICKS,
+  SHURIKEN,
+  type BombKind,
+  type Inventory,
+  type ThrowSpec,
+} from './throwables';
 import { TUNING as T } from './tuning';
 
 export type PlayerState =
@@ -36,6 +45,9 @@ const AIR_ATTACK_HOP = 3;
 const SLAM_SPEED = 16;
 const SLAM_LAND_TICK = 40;
 const DASH_SPEED = 9;
+/** How long the throw pose shows after a throw. */
+const THROW_ANIM_TICKS = 20;
+const SHURIKEN_HEIGHT = 0.33;
 
 /** What the player needs from the sim each tick. */
 export interface PlayerContext {
@@ -64,6 +76,14 @@ export class Player {
   moveSerial = 0;
   /** One-shot cues for the sim to turn into events (e.g. 'slamLand'). */
   cues: string[] = [];
+  inventory: Inventory = structuredClone(INVENTORY_START);
+  /** Ticks the held bomb has charged, or -1 when not aiming one. */
+  bombCharge = -1;
+  bombKind: BombKind = 'acorn';
+  /** Counts down after a throw, for the throw pose. */
+  throwAnim = 0;
+  /** Throws made this tick, for the sim to spawn. */
+  throws: ThrowSpec[] = [];
 
   private sinceJumpPress = NEVER;
   private coyote = NEVER;
@@ -117,6 +137,7 @@ export class Player {
       return;
     }
     if (this.state === 'hurt') {
+      this.bombCharge = -1;
       this.stateTicks++;
       this.tickKnocked(world);
       if (this.stateTicks >= HURT_TICKS && this.body.grounded) this.settleState(false, false);
@@ -124,9 +145,83 @@ export class Player {
       return;
     }
 
+    this.tickThrows(input);
     if (this.move) this.tickMove(input, world, ctx);
     else this.neutral(input, world, ctx);
     this.applyMercy();
+  }
+
+  /** Where a bomb leaves her paw: the start of the aiming arc. */
+  throwOrigin(): Vec2 {
+    return { x: this.body.x + this.facing * 0.3, y: this.body.y + 0.8 };
+  }
+
+  private canThrow(): boolean {
+    return (
+      this.move === null &&
+      this.state !== 'dodge' &&
+      this.state !== 'slide' &&
+      this.state !== 'block' &&
+      this.state !== 'wallCling' &&
+      this.state !== 'ko'
+    );
+  }
+
+  /** Shuriken on press; bombs charge while held and fly on release. */
+  private tickThrows(input: InputFrame): void {
+    const held = (a: Action) => has(input.held, a);
+    if (this.throwAnim > 0) this.throwAnim--;
+    if (this.bombCharge >= 0) {
+      if (held('bomb')) this.bombCharge = Math.min(MAX_CHARGE_TICKS, this.bombCharge + 1);
+      else this.releaseBomb();
+      return;
+    }
+    if (!this.canThrow()) return;
+    if (has(input.pressed, 'shuriken')) {
+      if (this.inventory.shurikens <= 0) {
+        this.cues.push('empty');
+        return;
+      }
+      this.inventory.shurikens--;
+      this.throwAnim = THROW_ANIM_TICKS;
+      this.throws.push({
+        kind: 'shuriken',
+        x: this.body.x + this.facing * 0.35,
+        y: this.body.y + SHURIKEN_HEIGHT,
+        vx: this.facing * SHURIKEN.speed,
+        vy: 0,
+      });
+    } else if (has(input.pressed, 'bomb')) {
+      const kind: BombKind = held('up') ? 'pinecone' : held('down') ? 'puffball' : 'acorn';
+      if (this.inventory.bombs[kind] <= 0) {
+        this.cues.push('empty');
+        return;
+      }
+      this.bombKind = kind;
+      this.bombCharge = 0;
+    }
+  }
+
+  private releaseBomb(): void {
+    const kind = this.bombKind;
+    const b = this.body;
+    this.inventory.bombs[kind]--;
+    this.throwAnim = THROW_ANIM_TICKS;
+    if (kind === 'puffball') {
+      // Dropped at her feet, not thrown.
+      this.throws.push({
+        kind,
+        x: b.x + this.facing * 0.2,
+        y: b.y + 0.3,
+        vx: this.facing,
+        vy: 1,
+      });
+    } else {
+      const v = bombLaunchVelocity(this.bombCharge, this.facing);
+      const o = this.throwOrigin();
+      this.throws.push({ kind, x: o.x, y: o.y, vx: v.x, vy: v.y });
+    }
+    this.bombCharge = -1;
   }
 
   /** The active hitboxes of the current move, in world space. */

@@ -1,6 +1,9 @@
 import {
   AdditiveBlending,
   BoxGeometry,
+  MeshBasicMaterial,
+  NormalBlending,
+  SphereGeometry,
   CanvasTexture,
   Color,
   Mesh,
@@ -12,11 +15,15 @@ import {
   type Texture,
 } from 'three';
 import type { SimEvent } from '../sim/sim';
+import { puffTexture } from './throwables';
+import { FX_LAYER } from './post';
 
 const SPARK_LIFE = 0.18;
 const STREAK_LIFE = 0.22;
 const CHIP_LIFE = 0.7;
 const CHIP_GRAVITY = 18;
+const FLASH_LIFE = 0.16;
+const SMOKE_LIFE = 0.9;
 const SHAKE_AMPLITUDE = 0.12;
 const SHAKE_DURATION = 0.15;
 /** Hits whose hitstop is at least this count as heavy (camera shake). */
@@ -43,7 +50,7 @@ interface Particle {
   age: number;
   life: number;
   size: number;
-  kind: 'spark' | 'streak' | 'chip';
+  kind: 'spark' | 'streak' | 'chip' | 'flash' | 'smoke';
 }
 
 /** Hit sparks, shell ricochets, wood chips and camera shake, all from sim events. */
@@ -54,6 +61,8 @@ export class Fx {
   private readonly chipMats = ['#8a5a34', '#b07a44', '#5c3a20'].map(
     (c) => new MeshStandardMaterial({ color: c, roughness: 0.8 }),
   );
+  private readonly puffTex = puffTexture();
+  private readonly flashGeo = new SphereGeometry(1, 16, 12);
   private shakeLeft = 0;
   private shakeTime = 0;
   /** Seeded only for looks; the view may vary freely. */
@@ -86,6 +95,22 @@ export class Fx {
     } else if (e.type === 'slamLand') {
       this.chips(e.x, e.y + 0.05, 12);
       this.shake();
+    } else if (e.type === 'explode') {
+      const r = Number(e.data?.radius ?? 1.5);
+      this.flash(e.x, e.y, r * 0.55);
+      this.smokeRing(e.x, e.y, r, r > 2 ? 12 : 7);
+      this.chips(e.x, e.y, r > 2 ? 14 : 6);
+      this.burst(e.x, e.y, 3, '#ffd27a', r * 0.5);
+      if (r > 2) this.shake();
+    } else if (e.type === 'split') {
+      this.burst(e.x, e.y, 2, '#ffd27a', 0.5);
+      this.chips(e.x, e.y, 6);
+    } else if (e.type === 'cloud') {
+      this.smokeRing(e.x, e.y, 1.2, 6, '#dfe8cc');
+    } else if (e.type === 'stick') {
+      this.streaks(e.x, e.y, 3);
+    } else if (e.type === 'pickup') {
+      this.burst(e.x, e.y + 0.3, 3, '#fff2a8', 0.5);
     } else if (e.type === 'enemyKo') {
       this.burst(e.x, e.y + 0.3, 3, '#fff4c8', 0.7);
       this.chips(e.x, e.y + 0.3, 14);
@@ -100,19 +125,37 @@ export class Fx {
       const t = p.age / p.life;
       if (t >= 1) {
         this.parent.remove(p.obj);
-        if (p.obj instanceof Sprite) p.obj.material.dispose();
+        if (p.obj instanceof Sprite || p.obj instanceof Mesh) {
+          const mat = p.obj.material;
+          if (
+            mat instanceof SpriteMaterial ||
+            (mat instanceof MeshBasicMaterial && p.kind === 'flash')
+          )
+            mat.dispose();
+        }
         this.live.splice(i, 1);
         continue;
       }
       if (p.kind === 'chip') p.vel.y -= CHIP_GRAVITY * dt;
+      if (p.kind === 'smoke') p.vel.multiplyScalar(Math.max(0, 1 - 3 * dt));
+      if (p.kind === 'flash' && p.obj instanceof Mesh) {
+        p.obj.scale.setScalar(p.size * (0.4 + 0.9 * Math.sqrt(t)));
+        const mat = p.obj.material;
+        if (mat instanceof MeshBasicMaterial) mat.opacity = 1 - t;
+      }
       p.obj.position.addScaledVector(p.vel, dt);
       p.obj.rotation.x += p.spin.x * dt;
       p.obj.rotation.y += p.spin.y * dt;
       p.obj.rotation.z += p.spin.z * dt;
       if (p.obj instanceof Sprite) {
-        const grow = p.kind === 'spark' ? 0.6 + t * 0.8 : 1 - t * 0.5;
+        const grow =
+          p.kind === 'smoke'
+            ? 0.6 + Math.sqrt(t) * 0.9
+            : p.kind === 'spark'
+              ? 0.6 + t * 0.8
+              : 1 - t * 0.5;
         p.obj.scale.set(p.size * grow * (p.kind === 'streak' ? 2.6 : 1), p.size * grow, 1);
-        p.obj.material.opacity = 1 - t * t;
+        p.obj.material.opacity = p.kind === 'smoke' ? 0.9 * (1 - t * t * t) : 1 - t * t;
       }
     }
 
@@ -143,7 +186,9 @@ export class Fx {
       depthWrite: false,
       transparent: true,
     });
-    return new Sprite(m);
+    const s = new Sprite(m);
+    s.layers.set(FX_LAYER);
+    return s;
   }
 
   private burst(x: number, y: number, n: number, color: string, size: number): void {
@@ -191,6 +236,55 @@ export class Fx {
     obj.scale.set(size, size, 1);
     this.live.push({ obj, vel, spin: new Vector3(), age: 0, life, size, kind });
     this.parent.add(obj);
+  }
+
+  /** A bright core that swells and fades in a blink. */
+  private flash(x: number, y: number, size: number): void {
+    const m = new MeshBasicMaterial({
+      color: '#fff1c4',
+      transparent: true,
+      blending: AdditiveBlending,
+      depthWrite: false,
+    });
+    const s = new Mesh(this.flashGeo, m);
+    s.layers.set(FX_LAYER);
+    s.position.set(x, y, 0);
+    this.live.push({
+      obj: s,
+      vel: new Vector3(),
+      spin: new Vector3(),
+      age: 0,
+      life: FLASH_LIFE,
+      size,
+      kind: 'flash',
+    });
+    this.parent.add(s);
+  }
+
+  /** Toon smoke puffs pushed out in a ring that slows, rises and fades. */
+  private smokeRing(x: number, y: number, radius: number, n: number, color = '#f4ead8'): void {
+    for (let i = 0; i < this.count(n); i++) {
+      const a = (i / n) * Math.PI * 2 + this.rand() * 0.4;
+      const sp = radius * (2.2 + this.rand());
+      const m = new SpriteMaterial({
+        map: this.puffTex,
+        color: new Color(color).multiplyScalar(0.85 + this.rand() * 0.15),
+        transparent: true,
+        depthWrite: false,
+        blending: NormalBlending,
+      });
+      const s = new Sprite(m);
+      s.layers.set(FX_LAYER);
+      s.position.set(x, y, 0.2 + (this.rand() - 0.5) * 0.4);
+      s.material.rotation = this.rand() * Math.PI * 2;
+      this.add(
+        s,
+        new Vector3(Math.cos(a) * sp, Math.sin(a) * sp * 0.6 + 1.2, (this.rand() - 0.5) * 2),
+        'smoke',
+        SMOKE_LIFE * (0.8 + this.rand() * 0.4),
+        radius * 0.45,
+      );
+    }
   }
 
   private shake(): void {

@@ -73,20 +73,29 @@ void main() {
   gl_FragColor = sRGBTransferOETF( vec4( c, src.a ) );
 }`;
 
+/**
+ * Layer for sprites and other see-through effects. The main camera draws it; the ambient
+ * occlusion pass does not, or it would shade each sprite's quad as a solid card.
+ */
+export const FX_LAYER = 1;
+
 /** RenderPass → GTAO → bloom → grade + AgX + sRGB, at the preset's render scale. */
 export class PostStack {
   readonly composer: EffectComposer;
   private readonly gtao: GTAOPass | null = null;
   private readonly bloom: UnrealBloomPass | null = null;
   private readonly grade: ShaderPass;
+  /** Follows the main camera every frame, minus FX_LAYER; GTAO renders through it. */
+  readonly aoCamera: Camera | null = null;
   private last = { w: -1, h: -1, dpr: -1 };
 
   constructor(
     private readonly r: WebGLRenderer,
     scene: Scene,
-    cam: Camera,
+    private readonly cam: Camera,
     private readonly q: QualitySettings,
   ) {
+    cam.layers.enable(FX_LAYER);
     r.toneMapping = NoToneMapping;
     const target = new WebGLRenderTarget(1, 1, {
       type: HalfFloatType,
@@ -95,7 +104,10 @@ export class PostStack {
     this.composer = new EffectComposer(r, target);
     this.composer.addPass(new RenderPass(scene, cam));
     if (q.gtao !== 'off') {
-      const gtao = new GTAOPass(scene, cam, 1, 1);
+      const ao = cam.clone();
+      ao.layers.disable(FX_LAYER);
+      this.aoCamera = ao;
+      const gtao = new GTAOPass(scene, ao, 1, 1);
       gtao.blendIntensity = 0.8;
       gtao.updateGtaoMaterial({ radius: 0.35, distanceFallOff: 1, thickness: 1 });
       this.gtao = gtao;
@@ -158,6 +170,11 @@ export class PostStack {
   }
 
   render(): void {
+    const ao = this.aoCamera;
+    if (ao) {
+      ao.copy(this.cam, false);
+      ao.layers.disable(FX_LAYER);
+    }
     this.composer.render();
   }
 

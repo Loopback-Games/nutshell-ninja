@@ -10,6 +10,7 @@ import { SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
 import { Backdrops } from './view/backdrops';
 import { EnemyViews } from './view/enemies';
+import { ThrowablesView } from './view/throwables';
 import { buildDressing } from './view/kit/dressing';
 import { buildGround } from './view/kit/ground';
 import { setKitTextures } from './view/kit/shared';
@@ -105,7 +106,9 @@ async function boot(): Promise<void> {
 
   const enemies = new EnemyViews(scene, quality.outlines);
   const fx = new Fx(scene, quality.particleMul);
+  const throwables = new ThrowablesView(scene);
   enemies.afterStep(sim);
+  throwables.afterStep(sim);
 
   const input = new InputSampler(window, () => navigator.getGamepads());
   const prev = new Vector2(sim.player.body.x, sim.player.body.y);
@@ -117,6 +120,7 @@ async function boot(): Promise<void> {
       sim.step(input.sample());
       curr.set(sim.player.body.x, sim.player.body.y);
       enemies.afterStep(sim);
+      throwables.afterStep(sim);
       for (const e of sim.drainEvents()) {
         if (e.type === 'land') hazel.squash(0.85);
         if (e.type === 'jump' || e.type === 'doubleJump') hazel.squash(1.1);
@@ -142,6 +146,7 @@ async function boot(): Promise<void> {
         alpha,
         sim.hitstop > 0 ? 0 : sim.slowmoTicks > 0 ? frameDt / 2 : frameDt,
       );
+      throwables.render(sim, alpha, frameDt);
       lights.follow(camera.position.x, y);
     },
   );
