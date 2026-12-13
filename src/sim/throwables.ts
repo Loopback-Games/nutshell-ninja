@@ -38,6 +38,9 @@ export const DROP_CHANCE = 0.35;
 export const PROJECTILE_HIT_BASE = 1_000_000;
 
 export const SHURIKEN = { speed: 22, damage: 1, flinchTicks: 12, lifeTicks: 90 } as const;
+export const STINGER = { speed: 9, damage: 1, lifeTicks: 180 } as const;
+/** A parried stinger flies back at its owner like this. */
+export const REFLECTED_STINGER = { speed: 14, damage: 3 } as const;
 export const BOMB_GRAVITY = 30;
 export const MAX_CHARGE_TICKS = 96;
 const LAUNCH_ANGLE = (50 * Math.PI) / 180;
@@ -228,19 +231,20 @@ export class Projectile {
   fuse: number;
   age = 0;
   removed = false;
+  damage: number;
 
   constructor(
     readonly id: number,
     readonly kind: ProjectileKind,
-    readonly team: 'player' | 'enemy',
+    public team: 'player' | 'enemy',
     readonly ownerId: number,
     x: number,
     y: number,
     vx: number,
     vy: number,
-    readonly spawnTick = 0,
   ) {
     this.body = makeBody(kind, x, y, vx, vy);
+    this.damage = kind === 'stinger' ? STINGER.damage : SHURIKEN.damage;
     this.fuse =
       kind === 'acorn'
         ? ACORN.fuse
@@ -250,28 +254,47 @@ export class Projectile {
             ? PUFFBALL_FUSE
             : kind === 'bomblet'
               ? BOMBLET.fuse
-              : SHURIKEN.lifeTicks;
+              : kind === 'stinger'
+                ? STINGER.lifeTicks
+                : SHURIKEN.lifeTicks;
   }
 
   get straight(): boolean {
     return this.kind === 'shuriken' || this.kind === 'stinger';
   }
 
-  /** The hitbox of a straight-flying projectile; bombs hurt by exploding instead. */
-  attack(): Attack | null {
+  /** Sends a parried projectile back at `to` on the player's team. */
+  reflect(to: Vec2, speed: number, damage: number): void {
+    const c = center(this.body);
+    const dx = to.x - c.x;
+    const dy = to.y - c.y;
+    const len = Math.hypot(dx, dy) || 1;
+    this.team = 'player';
+    this.damage = damage;
+    this.body.vx = (dx / len) * speed;
+    this.body.vy = (dy / len) * speed;
+    this.fuse = STINGER.lifeTicks;
+    this.removed = false;
+  }
+
+  /**
+   * The hitbox of a straight-flying projectile; bombs hurt by exploding instead. It is live
+   * from `tick` on, so a parry has to be timed against its arrival, not its launch.
+   */
+  attack(tick: number): Attack | null {
     if (!this.straight || this.removed) return null;
     const dir = this.body.vx >= 0 ? 1 : -1;
     return {
       ownerId: this.team === 'player' ? 0 : this.ownerId,
       team: this.team,
       box: bodyBox(this.body),
-      damage: SHURIKEN.damage,
+      damage: this.damage,
       knockback: { x: dir * 1.5, y: 0 },
       hitstopTicks: 2,
       launches: false,
       hitId: PROJECTILE_HIT_BASE + this.id,
       parryable: true,
-      activeFromTick: this.spawnTick,
+      activeFromTick: tick,
       hitstun: SHURIKEN.flinchTicks,
     };
   }

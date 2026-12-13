@@ -14,6 +14,7 @@ import {
   DROP_CHANCE,
   PROJECTILE_HIT_BASE,
   Projectile,
+  REFLECTED_STINGER,
   type AmmoKind,
   type Cloud,
   type ProjectileKind,
@@ -68,8 +69,7 @@ export class Sim {
     this.player = new Player(level.spawn.x, level.spawn.y, this.params.playerHealth);
     this.rng = new Rng(seed);
     for (const e of level.enemies) {
-      const a = spawnEnemy(e.kind, this.nextId, e.x, e.y);
-      if (a) this.addActor(a);
+      this.addActor(spawnEnemy(e.kind, this.nextId, e.x, e.y, e.perch));
     }
   }
 
@@ -87,7 +87,7 @@ export class Sim {
     vx: number,
     vy: number,
   ): Projectile {
-    const p = new Projectile(this.nextId++, kind, team, ownerId, x, y, vx, vy, this.tick);
+    const p = new Projectile(this.nextId++, kind, team, ownerId, x, y, vx, vy);
     this.projectiles.push(p);
     return p;
   }
@@ -216,7 +216,7 @@ export class Sim {
     const shots: Attack[] = [];
     const theirs: Attack[] = [];
     for (const pr of this.projectiles) {
-      const at = pr.attack();
+      const at = pr.attack(this.tick);
       if (!at) continue;
       if (pr.team === 'player') shots.push(at);
       else theirs.push(at);
@@ -274,6 +274,14 @@ export class Sim {
       if (h.parried) {
         const attacker = this.actors.find((a) => a.id === h.attackerId);
         if (attacker) attacker.stunned = PARRY_STUN_TICKS;
+        if (shot && attacker) {
+          const b = attacker.body;
+          shot.reflect(
+            { x: b.x, y: b.y + b.height / 2 },
+            REFLECTED_STINGER.speed,
+            REFLECTED_STINGER.damage,
+          );
+        }
         this.slowmoTicks = PARRY_SLOWMO_TICKS;
         this.emit('parry', x, y, { attacker: h.attackerId });
         continue;

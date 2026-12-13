@@ -1,14 +1,40 @@
 import type { Object3D } from 'three';
+import type { Actor } from '../../sim/combat';
 import { Beetle } from '../../sim/enemies/beetle';
+import { Crow } from '../../sim/enemies/crow';
+import { Hornet } from '../../sim/enemies/hornet';
 import type { Sim } from '../../sim/sim';
 import { BeetleView } from './beetle';
+import { CrowView } from './crow';
+import { HornetView } from './hornet';
 
 interface Tracked {
-  view: BeetleView;
+  root: Object3D;
+  flash: () => void;
+  draw: (x: number, y: number, dt: number) => void;
   prevX: number;
   prevY: number;
   currX: number;
   currY: number;
+}
+
+function makeView(
+  a: Actor,
+  outlines: boolean,
+): Omit<Tracked, 'prevX' | 'prevY' | 'currX' | 'currY'> | null {
+  if (a instanceof Beetle) {
+    const v = new BeetleView(a.id * 7919, outlines);
+    return { root: v.root, flash: () => v.flash(), draw: (x, y, dt) => v.update(a, x, y, dt) };
+  }
+  if (a instanceof Hornet) {
+    const v = new HornetView(outlines);
+    return { root: v.root, flash: () => v.flash(), draw: (x, y, dt) => v.update(a, x, y, dt) };
+  }
+  if (a instanceof Crow) {
+    const v = new CrowView(outlines);
+    return { root: v.root, flash: () => v.flash(), draw: (x, y, dt) => v.update(a, x, y, dt) };
+  }
+  return null;
 }
 
 /** Creates, interpolates and retires one view per sim actor. */
@@ -27,10 +53,10 @@ export class EnemyViews {
       alive.add(a.id);
       let t = this.tracked.get(a.id);
       if (!t) {
-        if (!(a instanceof Beetle)) continue;
-        const view = new BeetleView(a.id * 7919, this.outlines);
-        this.parent.add(view.root);
-        t = { view, prevX: a.body.x, prevY: a.body.y, currX: a.body.x, currY: a.body.y };
+        const v = makeView(a, this.outlines);
+        if (!v) continue;
+        this.parent.add(v.root);
+        t = { ...v, prevX: a.body.x, prevY: a.body.y, currX: a.body.x, currY: a.body.y };
         this.tracked.set(a.id, t);
       }
       t.prevX = t.currX;
@@ -40,22 +66,20 @@ export class EnemyViews {
     }
     for (const [id, t] of this.tracked) {
       if (alive.has(id)) continue;
-      this.parent.remove(t.view.root);
+      this.parent.remove(t.root);
       this.tracked.delete(id);
     }
   }
 
   flash(id: number): void {
-    this.tracked.get(id)?.view.flash();
+    this.tracked.get(id)?.flash();
   }
 
-  render(sim: Sim, alpha: number, dt: number): void {
-    for (const a of sim.actors) {
-      const t = this.tracked.get(a.id);
-      if (!t || !(a instanceof Beetle)) continue;
+  render(_sim: Sim, alpha: number, dt: number): void {
+    for (const t of this.tracked.values()) {
       const x = t.prevX + (t.currX - t.prevX) * alpha;
       const y = t.prevY + (t.currY - t.prevY) * alpha;
-      t.view.update(a, x, y, dt);
+      t.draw(x, y, dt);
     }
   }
 }

@@ -29,6 +29,9 @@ export function applyStylized(
   m: MeshStandardMaterial | MeshPhysicalMaterial,
   o: StylizedOptions = {},
 ): void {
+  // Shared materials (eyes, kit) reach here once per object that uses them; patch once.
+  if (m.userData.stylized === true) return;
+  m.userData.stylized = true;
   const wrap = o.wrap ?? 0.35;
   const rimColor = o.rimColor ?? new Color('#fff1dc');
   const rimPower = o.rimPower ?? 3;

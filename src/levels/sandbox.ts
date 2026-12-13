@@ -31,6 +31,16 @@ export const sandbox: LevelDef = {
     { kind: 'beetle', x: 5, y: 0 },
     { kind: 'beetle', x: 39, y: T30 },
     { kind: 'beetle', x: 56, y: T30 },
+    { kind: 'hornet', x: 15, y: 3.5 },
+    {
+      kind: 'crow',
+      x: 25,
+      y: T30,
+      perch: [
+        { x: 25, y: T30 },
+        { x: 10, y: 2 },
+      ],
+    },
   ],
   triggers: [],
   route: [],

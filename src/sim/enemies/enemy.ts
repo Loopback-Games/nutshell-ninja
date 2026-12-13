@@ -22,6 +22,8 @@ export abstract class Enemy implements Actor {
   hitstun = 0;
   stunned = 0;
   confused = 0;
+  /** Flyers ignore ledges when wandering. */
+  protected readonly flies: boolean = false;
   removed = false;
   readonly body: Body;
   readonly home: { x: number; y: number };
@@ -105,7 +107,8 @@ export abstract class Enemy implements Actor {
   protected wander(sim: Sim): void {
     const b = this.body;
     const turn = sim.tick % WANDER_TURN_TICKS === 0;
-    if (b.grounded && (turn || b.wall === this.facing || !this.groundAhead(sim))) {
+    const edge = !this.flies && !this.groundAhead(sim);
+    if ((b.grounded || this.flies) && (turn || b.wall === this.facing || edge)) {
       this.facing = this.facing === 1 ? -1 : 1;
     }
     b.vx = this.facing * WANDER_SPEED * sim.params.enemySpeedMul;
