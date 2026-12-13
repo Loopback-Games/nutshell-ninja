@@ -1,0 +1,110 @@
+import {
+  Color,
+  Euler,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Quaternion,
+  Vector3,
+  type BufferGeometry,
+  type Material,
+  type Object3D,
+} from 'three';
+import type { LevelDef } from '../../sim/level';
+import { Rng } from '../../sim/rng';
+import { floraGeometry, floraMaterial, makeBigMushroom, type FloraKind } from './flora';
+import { makeLog } from './log';
+import { rockGeometry } from './rock';
+import { kitMaterial } from './shared';
+import { makeTree } from './tree';
+
+const FLORA: readonly FloraKind[] = ['fern', 'mushroom', 'bush', 'grassTuft', 'flower'];
+
+type DressingItem = LevelDef['dressing'][number];
+
+function isFlora(kind: string): kind is FloraKind {
+  return (FLORA as readonly string[]).includes(kind);
+}
+
+/**
+ * Scenery from level data. Small repeated kinds (flora, rocks) become one InstancedMesh per kind
+ * with per-instance rotation, scale and tint; trees, logs and big mushrooms are built one by one.
+ */
+export function buildDressing(items: LevelDef['dressing'], rng: Rng): Object3D {
+  const root = new Group();
+  root.name = 'dressing';
+  const groups = new Map<string, DressingItem[]>();
+  for (const it of items) {
+    const list = groups.get(it.kind) ?? [];
+    list.push(it);
+    groups.set(it.kind, list);
+  }
+
+  for (const [kind, list] of groups) {
+    if (isFlora(kind) || kind === 'rock') {
+      const geo: BufferGeometry = isFlora(kind)
+        ? floraGeometry(new Rng(rng.int(1, 1 << 30)), kind)
+        : rockGeometry(new Rng(rng.int(1, 1 << 30)), 1);
+      const mat: Material = isFlora(kind)
+        ? floraMaterial(kind)
+        : kitMaterial('rock', { color: '#c9c3b8', map: 'stone' });
+      root.add(instanced(kind, geo, mat, list));
+      continue;
+    }
+    for (const it of list) {
+      const r = new Rng(it.seed);
+      let obj: Object3D;
+      if (kind === 'tree') {
+        obj = makeTree(r, {
+          height: 9 * it.scale,
+          trunkRadius: 0.55 * it.scale,
+          lean: r.range(-0.08, 0.08),
+        });
+      } else if (kind === 'log') {
+        const radius = 0.32 * it.scale;
+        obj = makeLog(r, 3 * it.scale, radius);
+        obj.position.y = radius;
+        const g = new Group();
+        g.add(obj);
+        obj = g;
+      } else if (kind === 'bigMushroom') {
+        obj = makeBigMushroom(r, it.scale);
+      } else {
+        continue;
+      }
+      obj.position.set(it.x, it.y, it.z);
+      obj.rotation.y = kind === 'tree' ? r.range(0, Math.PI * 2) : r.range(-0.4, 0.4);
+      obj.userData.kind = kind;
+      root.add(obj);
+    }
+  }
+  return root;
+}
+
+function instanced(
+  kind: string,
+  geo: BufferGeometry,
+  mat: Material,
+  list: DressingItem[],
+): InstancedMesh {
+  const mesh = new InstancedMesh(geo, mat, list.length);
+  mesh.name = kind;
+  mesh.userData.kind = kind;
+  const m = new Matrix4();
+  const q = new Quaternion();
+  const e = new Euler();
+  const c = new Color();
+  list.forEach((it, i) => {
+    const r = new Rng(it.seed);
+    const s = it.scale * r.range(0.85, 1.15);
+    q.setFromEuler(e.set(0, r.range(0, Math.PI * 2), 0));
+    m.compose(new Vector3(it.x, it.y, it.z), q, new Vector3(s, s, s));
+    mesh.setMatrixAt(i, m);
+    const k = r.range(0.85, 1.1);
+    mesh.setColorAt(i, c.setRGB(k, k * r.range(0.95, 1.05), k));
+  });
+  mesh.castShadow = kind === 'rock';
+  mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}

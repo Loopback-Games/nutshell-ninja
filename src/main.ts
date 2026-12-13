@@ -1,16 +1,21 @@
-import { Color, PerspectiveCamera, Scene, SkinnedMesh, Vector2 } from 'three';
+import { Color, PerspectiveCamera, TextureLoader, Scene, SkinnedMesh, Vector2 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { InputSampler } from './input/sampler';
 import { sandbox } from './levels/sandbox';
 import { FixedLoop } from './sim/loop';
+import { Rng } from './sim/rng';
 import { Sim } from './sim/sim';
 import { animForPlayer } from './view/anim-select';
 import { SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
+import { Backdrops } from './view/backdrops';
 import { EnemyViews } from './view/enemies';
+import { buildDressing } from './view/kit/dressing';
+import { buildGround } from './view/kit/ground';
+import { setKitTextures } from './view/kit/shared';
+import { makeGodRays, Particles } from './view/particles';
 import { Fx } from './view/fx';
 import { HAZEL_CLIPS } from './view/clip-map';
-import { buildGraybox } from './view/graybox';
 import { createLighting } from './view/lighting';
 import { stylizeTree } from './view/materials';
 import { addOutline } from './view/outline';
@@ -49,9 +54,44 @@ async function boot(): Promise<void> {
   const perf = params.has('perf') && ui ? new PerfOverlay(ui, gpu, preset) : null;
 
   const sim = new Sim(sandbox, 'normal', 1);
-  scene.add(buildGraybox(sandbox.colliders));
-
-  const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/hazel.glb`);
+  const base = import.meta.env.BASE_URL;
+  const loader = new TextureLoader();
+  const tex = (path: string) => loader.loadAsync(`${base}${path}`);
+  const [gltf, bark, moss, dirt, litter, stone, cap, woodEnd, sky, far, mid, near] =
+    await Promise.all([
+      new GLTFLoader().loadAsync(`${base}models/hazel.glb`),
+      tex('textures/bark.jpg'),
+      tex('textures/moss.jpg'),
+      tex('textures/dirt.jpg'),
+      tex('textures/leaf_litter.jpg'),
+      tex('textures/stone.jpg'),
+      tex('textures/mushroom_cap.jpg'),
+      tex('textures/wood_end.jpg'),
+      tex('backdrops/sky.jpg'),
+      tex('backdrops/far.png'),
+      tex('backdrops/mid.png'),
+      tex('backdrops/near.png'),
+    ]);
+  setKitTextures({
+    bark,
+    moss,
+    dirt,
+    leaf_litter: litter,
+    stone,
+    mushroom_cap: cap,
+    wood_end: woodEnd,
+  });
+  scene.add(buildGround(sandbox.colliders, { dirt, moss, bark, leaf_litter: litter, stone }));
+  scene.add(buildDressing(sandbox.dressing, new Rng(1)));
+  const backdrops = new Backdrops({ sky, far, mid, near });
+  scene.add(backdrops.root);
+  const particles = [
+    new Particles('leaves', Math.round(90 * quality.particleMul), 3),
+    new Particles('pollen', Math.round(240 * quality.particleMul), 5),
+  ];
+  for (const p of particles) scene.add(p.object);
+  const rays = makeGodRays(8);
+  scene.add(rays);
   const hazel = new CharacterView(gltf, HAZEL_CLIPS);
   stylizeTree(hazel.root, { rimStrength: 0.45, rimColor: new Color('#ffe2b8') });
   if (quality.outlines) {
@@ -94,6 +134,9 @@ async function boot(): Promise<void> {
       hazel.setPose(x, y, p.facing);
       sideCam.follow({ x, y }, p.facing, p.body.vy, frameDt);
       camera.position.add(fx.shakeOffset);
+      backdrops.update(camera);
+      rays.position.x = camera.position.x * 0.6;
+      for (const pt of particles) pt.update(frameDt, camera);
       enemies.render(
         sim,
         alpha,

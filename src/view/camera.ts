@@ -2,14 +2,14 @@ import { MathUtils, type PerspectiveCamera } from 'three';
 import type { Box } from '../sim/collision';
 import type { Vec2 } from '../sim/level';
 
-const DISTANCE = 14;
+const DISTANCE = 12.5;
 const FOV = 30;
 const LOOKAHEAD = 2.0;
 const DEAD_ZONE_Y = 1.0;
 const OMEGA = 6;
 /** The camera sits a little above its focus and looks slightly down, for depth. */
-const HEIGHT = 1.0;
-const AIM = 0.35;
+const HEIGHT = 2.0;
+const AIM = 1.4;
 
 /** One axis of a critically damped spring that also follows the target's velocity. */
 class Follow {
