@@ -29,6 +29,7 @@ describe('presetForRenderer', () => {
       bloom: 'full',
       particleMul: 1,
       outlines: true,
+      bossAo: true,
     });
     expect(QUALITY.medium).toEqual({
       renderScale: 0.75,
@@ -37,6 +38,7 @@ describe('presetForRenderer', () => {
       bloom: 'half',
       particleMul: 0.6,
       outlines: true,
+      bossAo: false,
     });
     expect(QUALITY.low).toEqual({
       renderScale: 0.6,
@@ -45,6 +47,7 @@ describe('presetForRenderer', () => {
       bloom: 'off',
       particleMul: 0.3,
       outlines: false,
+      bossAo: false,
     });
   });
 });

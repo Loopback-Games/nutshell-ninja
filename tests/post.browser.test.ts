@@ -73,6 +73,31 @@ describe('stylized materials', () => {
     expect(r.getContext().getError()).toBe(0);
   });
 
+  it('ambient occlusion fades by weight and switches off at zero', () => {
+    const { r, scene, cam } = setup();
+    scene.add(new Mesh(new BoxGeometry(), new MeshStandardMaterial()));
+    const post = new PostStack(r, scene, cam, QUALITY.medium);
+    post.setSize(320, 240, 1);
+    expect(post.aoActive).toBe(true);
+    post.setAoWeight(0.5);
+    expect(post.aoActive).toBe(true);
+    post.setAoWeight(0);
+    expect(post.aoActive).toBe(false);
+    post.render();
+    expect(r.getContext().getError()).toBe(0);
+    post.setAoWeight(1);
+    expect(post.aoActive).toBe(true);
+    post.dispose();
+  });
+
+  it('a preset without ambient occlusion ignores the weight', () => {
+    const { r, scene, cam } = setup();
+    const post = new PostStack(r, scene, cam, QUALITY.low);
+    post.setAoWeight(1);
+    expect(post.aoActive).toBe(false);
+    post.dispose();
+  });
+
   it('effects layer is drawn but hidden from ambient occlusion', () => {
     const { r, scene, cam } = setup();
     const post = new PostStack(r, scene, cam, QUALITY.high);

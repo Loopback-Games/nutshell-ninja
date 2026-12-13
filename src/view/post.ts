@@ -74,10 +74,12 @@ void main() {
 }`;
 
 /**
- * Layer for sprites and other see-through effects. The main camera draws it; the ambient
- * occlusion pass does not, or it would shade each sprite's quad as a solid card.
+ * Layer for sprites, other see-through effects and outline hulls. The main camera draws it;
+ * the ambient occlusion pass does not, or it would shade each sprite's quad as a solid card.
  */
 export const FX_LAYER = 1;
+
+const AO_BLEND = 0.8;
 
 /** RenderPass → GTAO → bloom → grade + AgX + sRGB, at the preset's render scale. */
 export class PostStack {
@@ -108,7 +110,7 @@ export class PostStack {
       ao.layers.disable(FX_LAYER);
       this.aoCamera = ao;
       const gtao = new GTAOPass(scene, ao, 1, 1);
-      gtao.blendIntensity = 0.8;
+      gtao.blendIntensity = AO_BLEND;
       gtao.updateGtaoMaterial({ radius: 0.35, distanceFallOff: 1, thickness: 1 });
       this.gtao = gtao;
       this.composer.addPass(gtao);
@@ -173,6 +175,18 @@ export class PostStack {
       width: this.composer.renderTarget1.width,
       height: this.composer.renderTarget1.height,
     };
+  }
+
+  /** Whether the ambient occlusion pass runs this frame. */
+  get aoActive(): boolean {
+    return this.gtao?.enabled ?? false;
+  }
+
+  /** Fades ambient occlusion in (1) or out (0); at 0 the pass is skipped and costs nothing. */
+  setAoWeight(w: number): void {
+    if (!this.gtao) return;
+    this.gtao.blendIntensity = AO_BLEND * w;
+    this.gtao.enabled = w > 0;
   }
 
   render(): void {

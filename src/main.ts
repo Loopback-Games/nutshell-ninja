@@ -14,6 +14,7 @@ import {
   SphereGeometry,
   TextureLoader,
   Vector2,
+  type Object3D,
   type WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -23,14 +24,19 @@ import { whisperingOaks } from './levels/whispering-oaks';
 import { FixedLoop } from './sim/loop';
 import { Rng } from './sim/rng';
 import { Sim } from './sim/sim';
+import { AMMO_KINDS, PROJECTILE_KINDS } from './sim/throwables';
 import { animForPlayer } from './view/anim-select';
 import { CAMERA_DISTANCE, SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
 import { Backdrops } from './view/backdrops';
 import { EnemyViews } from './view/enemies';
+import { BeetleView } from './view/enemies/beetle';
+import { CrowView } from './view/enemies/crow';
+import { HornetView } from './view/enemies/hornet';
 import { loadBadgerView } from './view/enemies/badger';
 import { ArenaView } from './view/boss-arena';
-import { ThrowablesView } from './view/throwables';
+import { Models, ThrowablesView } from './view/throwables';
+import { warmUp } from './view/warmup';
 import { PickupsView } from './view/pickups';
 import { RESPAWN_FADE_TICKS } from './sim/sim';
 import { buildDressing } from './view/kit/dressing';
@@ -69,6 +75,8 @@ import {
 /** How far below the arena floor the locked camera may still look. */
 const CAMERA_FLOOR_MARGIN = 3.4;
 /** The victory moment between the badger falling and the results screen. */
+/** Seconds for ambient occlusion to fade out or back in around the boss fight. */
+const AO_FADE = 0.6;
 const VICTORY_TICKS = 3 * SIM_HZ;
 
 declare global {
@@ -331,6 +339,8 @@ async function boot(): Promise<void> {
     if (document.hidden) ui.pause();
   });
 
+  let aoWeight = 1;
+
   /** The victory pause is over: hand over to the results screen. */
   const victoryOver = () =>
     sim.finishTick !== null && sim.tick - sim.finishTick >= VICTORY_TICKS;
@@ -416,6 +426,13 @@ async function boot(): Promise<void> {
         scene.fog.density = mood.fogDensity * Math.min(1, CAMERA_DISTANCE / sideCam.distance);
       }
       if (scene.background instanceof Color) scene.background.setHex(mood.fog);
+      // Presets without bossAo trade ambient occlusion for frame time in the busiest fight.
+      const aoTarget = quality.bossAo || !sim.arenaLocked ? 1 : 0;
+      aoWeight += Math.max(
+        -frameDt / AO_FADE,
+        Math.min(frameDt / AO_FADE, aoTarget - aoWeight),
+      );
+      post.setAoWeight(aoWeight);
       lights.hemi.color.setHex(mood.hemiSky);
       lights.hemi.groundColor.setHex(mood.hemiGround);
       lights.hemi.intensity = mood.hemiIntensity;
@@ -443,6 +460,22 @@ async function boot(): Promise<void> {
   }
   window.addEventListener('resize', resize);
   resize();
+
+  // Link every shader now, while loading, rather than mid-fight the first time each appears.
+  const models = new Models();
+  const samples: Object3D[] = [
+    new BeetleView(1, quality.outlines).root,
+    new HornetView(quality.outlines).root,
+    new CrowView(quality.outlines).root,
+    ...PROJECTILE_KINDS.map((k) => models.forProjectile(k)),
+    ...AMMO_KINDS.map((k) => models.forDrop(k)),
+  ];
+  if (!badger.root.parent) samples.push(badger.root);
+  for (const type of ['hit', 'explode', 'cloud', 'parry', 'shellBlock']) {
+    fx.spawn({ type, x: curr.x, y: curr.y, data: { hitstop: 99, radius: 3 } });
+  }
+  warmUp(scene, samples, () => post.render());
+  fx.update(60);
 
   const fastReplay = replay !== null && params.has('fast');
   /** Steps a replay in slices between paints, then shows the results if it ended in victory. */

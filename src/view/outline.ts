@@ -7,11 +7,13 @@ import {
   Vector3,
   type Object3D,
 } from 'three';
+import { FX_LAYER } from './post';
 
 /**
  * Inverted-hull outline: a back-face-only copy sharing the geometry (and skeleton), pushed out
  * along its normals by `thickness` world units. A plain mesh gets it as a child; a skinned mesh
- * as a sibling bound to the same skeleton.
+ * as a sibling bound to the same skeleton. Hulls sit on FX_LAYER: ambient occlusion would only
+ * re-skin them for nothing and fatten the occluded silhouette.
  */
 export function addOutline(
   mesh: Mesh | SkinnedMesh,
@@ -56,12 +58,14 @@ export function addOutline(
     o.frustumCulled = mesh.frustumCulled;
     o.castShadow = false;
     o.receiveShadow = false;
+    o.layers.set(FX_LAYER);
     (mesh.parent ?? mesh).add(o);
     return o;
   }
   const o = new Mesh(mesh.geometry, mat);
   o.name = `${mesh.name}_outline`;
   o.castShadow = false;
+  o.layers.set(FX_LAYER);
   mesh.add(o);
   return o;
 }

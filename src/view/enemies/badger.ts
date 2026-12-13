@@ -439,8 +439,8 @@ export function makeBadgerPlaceholder(outlines: boolean): BadgerView {
 }
 
 const FLASH_SECONDS = 0.08;
-/** Hit flash and outline sizes are in model units, before the boss scale. */
-const MODEL_OUTLINE = 0.006;
+/** Outline width in world units, like the placeholder's. */
+const MODEL_OUTLINE = 0.012;
 
 /** badger.glb on screen: clip slices from BADGER_CLIPS, scaled to boss size. */
 class ModelBadger implements BadgerView {

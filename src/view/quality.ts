@@ -7,6 +7,8 @@ export interface QualitySettings {
   bloom: 'full' | 'half' | 'off';
   particleMul: number;
   outlines: boolean;
+  /** Keep ambient occlusion through the boss fight; off fades it out while the arena is locked. */
+  bossAo: boolean;
 }
 
 export const QUALITY: Record<Preset, QualitySettings> = {
@@ -17,6 +19,7 @@ export const QUALITY: Record<Preset, QualitySettings> = {
     bloom: 'full',
     particleMul: 1,
     outlines: true,
+    bossAo: true,
   },
   medium: {
     renderScale: 0.75,
@@ -25,6 +28,7 @@ export const QUALITY: Record<Preset, QualitySettings> = {
     bloom: 'half',
     particleMul: 0.6,
     outlines: true,
+    bossAo: false,
   },
   low: {
     renderScale: 0.6,
@@ -33,6 +37,7 @@ export const QUALITY: Record<Preset, QualitySettings> = {
     bloom: 'off',
     particleMul: 0.3,
     outlines: false,
+    bossAo: false,
   },
 };
 

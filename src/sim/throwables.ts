@@ -8,7 +8,15 @@ import { TUNING } from './tuning';
 
 export type BombKind = 'acorn' | 'pinecone' | 'puffball';
 export type AmmoKind = 'shurikens' | BombKind;
-export type ProjectileKind = 'shuriken' | 'stinger' | BombKind | 'bomblet';
+export const PROJECTILE_KINDS = [
+  'shuriken',
+  'stinger',
+  'acorn',
+  'pinecone',
+  'puffball',
+  'bomblet',
+] as const;
+export type ProjectileKind = (typeof PROJECTILE_KINDS)[number];
 
 export interface Inventory {
   shurikens: number;
