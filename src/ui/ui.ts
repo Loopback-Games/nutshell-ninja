@@ -18,6 +18,8 @@ export interface UiHooks {
   onQuitToTitle: () => void;
   onReplay: () => void;
   onSettings: (s: Settings) => void;
+  /** A menu sound: a move between or within rows, or a choice. */
+  onNav?: (kind: 'move' | 'select') => void;
   /** Title key art; defaults to the bundled painting. */
   titleArt?: string;
 }
@@ -233,6 +235,7 @@ export class Ui {
           // Keyboard activation goes through nav(); only real clicks land here.
           if (e.detail === 0) return;
           this.select(i);
+          this.hooks.onNav?.('select');
           activate();
         });
       }
@@ -250,6 +253,7 @@ export class Ui {
     const menu = this.menu;
     if (!menu) return;
     const item = menu.items[this.selected];
+    this.hooks.onNav?.(n === 'ok' || n === 'start' || n === 'back' ? 'select' : 'move');
     switch (n) {
       case 'up':
         this.select(this.selected - 1);

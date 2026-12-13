@@ -137,4 +137,14 @@ describe('Ui', () => {
     ui.update();
     expect(ui.screen).toBe('playing');
   });
+
+  it('menu moves and selections ask for their sounds', () => {
+    const sounds: string[] = [];
+    const { ui } = setup({ onNav: (k) => sounds.push(k) });
+    ui.showTitle();
+    key('keydown', 'ArrowDown');
+    key('keydown', 'ArrowRight');
+    key('keydown', 'Enter');
+    expect(sounds).toEqual(['move', 'move', 'select']);
+  });
 });

@@ -52,7 +52,9 @@ import { runResults } from './sim/results';
 import { SIM_HZ } from './sim/loop';
 import type { Difficulty } from './sim/difficulty';
 import { Ui } from './ui/ui';
-import { loadSave } from './ui/storage';
+import { loadSave, type Settings } from './ui/storage';
+import { Sfx, sfxFor } from './audio/sfx';
+import { Music, MusicDirector } from './audio/music';
 
 /** How far below the arena floor the locked camera may still look. */
 const CAMERA_FLOOR_MARGIN = 3.4;
@@ -199,6 +201,32 @@ async function boot(): Promise<void> {
   throwables.afterStep(sim);
 
   const input = new InputSampler(window, () => navigator.getGamepads());
+
+  // Audio: one context, unlocked by the first key, click or pad button (browsers require it).
+  const actx = new AudioContext();
+  const master = actx.createGain();
+  const musicGain = actx.createGain();
+  const sfxGain = actx.createGain();
+  musicGain.connect(master);
+  sfxGain.connect(master);
+  master.connect(actx.destination);
+  const sfx = new Sfx(actx, sfxGain);
+  const music = new Music(actx, musicGain, new Rng(7));
+  const director = new MusicDirector();
+  const applyVolumes = (s: Settings) => {
+    master.gain.value = s.master;
+    musicGain.gain.value = s.music * 0.7;
+    sfxGain.gain.value = s.sfx;
+  };
+  const unlock = () => {
+    if (actx.state === 'suspended') void actx.resume(); // resolves once the browser allows it
+  };
+  for (const ev of ['keydown', 'pointerdown'] as const) window.addEventListener(ev, unlock);
+  /** Stereo position from screen x: the edge of the view is most of the way to one side. */
+  const panAt = (x: number) => {
+    const halfW = sideCam.distance * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    return Math.max(-1, Math.min(1, (x - camera.position.x) / halfW)) * 0.75;
+  };
   const prev = new Vector2(sim.player.body.x, sim.player.body.y);
   const curr = prev.clone();
 
@@ -220,6 +248,7 @@ async function boot(): Promise<void> {
     curr.copy(prev);
     sideCam.reset();
     ui.hud.reset();
+    director.reset();
     fadeIn = 1;
   }
 
@@ -231,9 +260,11 @@ async function boot(): Promise<void> {
     onReplay: () => newRun(sim.difficulty),
     onQuitToTitle: () => newRun(ui.settings.difficulty),
     onRestartCheckpoint: () => sim.restartFromCheckpoint(),
-    // Volumes reach the mixer once audio exists; difficulty and quality apply on the next run.
-    onSettings: () => undefined,
+    // Difficulty and quality apply on the next run; volumes apply at once.
+    onSettings: applyVolumes,
+    onNav: (k) => sfx.play(k === 'move' ? 'uiMove' : 'uiSelect', { gain: 0.6 }),
   });
+  applyVolumes(ui.settings);
   // A hidden tab pauses the game rather than letting the world run on without the player.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) ui.pause();
@@ -267,6 +298,8 @@ async function boot(): Promise<void> {
           fadeIn = 1;
         }
         fx.spawn(e);
+        const s = sfxFor(e);
+        if (s) sfx.play(s.name, { ...s.opts, pan: panAt(e.x) });
       }
     },
     (alpha) => {
@@ -338,7 +371,12 @@ async function boot(): Promise<void> {
     frameDt = Math.min(0.1, (now - last) / 1000);
     last = now;
     ui.update();
+    if (navigator.getGamepads().some((p) => p?.buttons.some((b) => b.pressed))) unlock();
     const live = ui.screen === 'playing';
+    // Title and results get the exploring theme; play follows the director; pause holds.
+    if (live) music.setMode(director.update(sim));
+    else if (ui.screen === 'title' || ui.screen === 'results') music.setMode('explore');
+    music.update();
     loop.advance(live ? frameDt : 0);
     ui.updateHud(sim, input.lastDevice);
     // Impact freeze and menus hold the pose too.
