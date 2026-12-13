@@ -1,5 +1,7 @@
 import {
   AdditiveBlending,
+  BoxGeometry,
+  type BufferGeometry,
   CanvasTexture,
   Color,
   CylinderGeometry,
@@ -14,6 +16,7 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { PickupKind } from '../sim/level';
 import type { Sim } from '../sim/sim';
 import { stylizeTree } from './materials';
@@ -34,25 +37,57 @@ function glowTexture(): Texture {
   return new CanvasTexture(c);
 }
 
-/** Builds the collectible meshes: acorns, golden acorns, berries, ammo and the nunchaku. */
-class PickupModels {
+/** A bunch of four berries as one geometry, so the 81 on the trail cost a draw call each. */
+function berryCluster(): BufferGeometry {
+  const parts = (
+    [
+      [0, 0, 0],
+      [0.085, 0.055, 0.03],
+      [-0.08, 0.06, -0.025],
+      [0.005, 0.125, 0.015],
+    ] as const
+  ).map(([x, y, z]) => new SphereGeometry(0.072, 14, 10).translate(x, y, z));
+  const merged = mergeGeometries(parts);
+  for (const g of parts) g.dispose();
+  if (!merged) throw new Error('berries did not merge');
+  return merged;
+}
+
+/** Every pickup's own geometry, built once and shared by every pickup that shows it. */
+function makeShapes() {
+  return {
+    berries: berryCluster(),
+    leaf: new SphereGeometry(0.07, 10, 6),
+    scrollRoll: new CylinderGeometry(0.075, 0.075, 0.36, 20),
+    scrollCap: new CylinderGeometry(0.088, 0.088, 0.035, 16),
+    ribbon: new TorusGeometry(0.079, 0.014, 8, 24),
+    ribbonTail: new BoxGeometry(0.03, 0.09, 0.008),
+    stick: new CylinderGeometry(0.035, 0.035, 0.34, 10),
+    link: new TorusGeometry(0.022, 0.007, 6, 10),
+  };
+}
+
+let shapesCache: ReturnType<typeof makeShapes> | null = null;
+function shapes(): ReturnType<typeof makeShapes> {
+  shapesCache ??= makeShapes();
+  return shapesCache;
+}
+
+/** Builds the collectible meshes: berries, scrolls, healing acorns, ammo and the nunchaku. */
+export class PickupModels {
   private readonly ammo = new Models();
   private readonly glow = glowTexture();
-  private readonly gold = new MeshPhysicalMaterial({
-    color: '#ffc63a',
-    metalness: 0.85,
-    roughness: 0.22,
-    clearcoat: 1,
-    emissive: '#5a3a00',
-    emissiveIntensity: 0.35,
-  });
-  private readonly goldCap = new MeshPhysicalMaterial({
-    color: '#d99a1c',
-    metalness: 0.8,
-    roughness: 0.35,
+  private readonly geo = shapes();
+  private readonly paper = new MeshStandardMaterial({ color: '#f7e4b8', roughness: 0.8 });
+  private readonly scrollWood = new MeshStandardMaterial({ color: '#5a3418', roughness: 0.55 });
+  private readonly ribbon = new MeshPhysicalMaterial({
+    color: '#c8263a',
+    roughness: 0.45,
+    sheen: 0.6,
+    sheenColor: new Color('#ff8a8a'),
   });
   private readonly berry = new MeshPhysicalMaterial({
-    color: '#d62a4a',
+    color: '#b5122f',
     roughness: 0.2,
     clearcoat: 1,
     sheen: 0.4,
@@ -80,44 +115,50 @@ class PickupModels {
     return s;
   }
 
+  /** A paper scroll on wooden rollers, tied with a red ribbon. */
+  private scroll(): Object3D {
+    const g = new Group();
+    const roll = new Mesh(this.geo.scrollRoll, this.paper);
+    roll.rotation.z = Math.PI / 2;
+    g.add(roll);
+    for (const side of [-1, 1] as const) {
+      const cap = new Mesh(this.geo.scrollCap, this.scrollWood);
+      cap.rotation.z = Math.PI / 2;
+      cap.position.x = side * 0.19;
+      const tail = new Mesh(this.geo.ribbonTail, this.ribbon);
+      tail.position.set(side * 0.03, -0.1, 0.07);
+      tail.rotation.z = side * 0.35;
+      g.add(cap, tail);
+    }
+    const tie = new Mesh(this.geo.ribbon, this.ribbon);
+    tie.rotation.y = Math.PI / 2;
+    g.add(tie);
+    g.rotation.z = 0.22;
+    return g;
+  }
+
   make(kind: PickupKind): Object3D {
     const g = new Group();
     switch (kind) {
+      case 'berry': {
+        const b = new Mesh(this.geo.berries, this.berry);
+        const l = new Mesh(this.geo.leaf, this.leaf);
+        l.scale.set(1.4, 0.3, 0.7);
+        l.position.set(0.02, 0.2, 0);
+        g.add(b, l);
+        break;
+      }
+      case 'scroll':
+        g.add(this.scroll(), this.halo(1.1, '#ffd36b'));
+        break;
       case 'acorn': {
         const a = this.ammo.acorn(false);
-        a.scale.setScalar(0.9);
-        g.add(a, this.halo(0.45, '#ffe6a0'));
-        break;
-      }
-      case 'goldenAcorn': {
-        const a = this.ammo.acorn(false);
-        a.traverse((o) => {
-          if (o instanceof Mesh) o.material = o.position.y > 0 ? this.goldCap : this.gold;
-        });
         a.scale.setScalar(1.6);
-        g.add(a, this.halo(1.1, '#ffd36b'));
+        g.add(a, this.halo(0.9, '#ffcf7a'));
         break;
       }
-      case 'berry':
-        for (const [x, y, z] of [
-          [0, 0, 0],
-          [0.09, 0.05, 0.03],
-          [-0.08, 0.06, -0.02],
-          [0.01, 0.12, 0.02],
-        ] as const) {
-          const b = new Mesh(new SphereGeometry(0.075, 16, 12), this.berry);
-          b.position.set(x, y, z);
-          g.add(b);
-        }
-        {
-          const l = new Mesh(new SphereGeometry(0.07, 10, 6), this.leaf);
-          l.scale.set(1.4, 0.3, 0.7);
-          l.position.set(0.02, 0.2, 0);
-          g.add(l, this.halo(0.5, '#ffb0b8'));
-        }
-        break;
-      case 'bombAcorn':
-        g.add(this.ammo.forDrop('acorn'));
+      case 'bombChestnut':
+        g.add(this.ammo.forDrop('chestnut'));
         break;
       case 'bombPinecone':
         g.add(this.ammo.forDrop('pinecone'));
@@ -130,13 +171,13 @@ class PickupModels {
         break;
       case 'nunchaku': {
         for (const side of [-1, 1] as const) {
-          const stick = new Mesh(new CylinderGeometry(0.035, 0.035, 0.34, 10), this.wood);
+          const stick = new Mesh(this.geo.stick, this.wood);
           stick.position.set(side * 0.1, 0, 0);
           stick.rotation.z = side * 0.35;
           g.add(stick);
         }
         for (let i = 0; i < 3; i++) {
-          const link = new Mesh(new TorusGeometry(0.022, 0.007, 6, 10), this.chain);
+          const link = new Mesh(this.geo.link, this.chain);
           link.position.set((i - 1) * 0.035, 0.19 + Math.abs(i - 1) * -0.01, 0);
           link.rotation.y = (i % 2) * (Math.PI / 2);
           g.add(link);
@@ -234,7 +275,9 @@ export class PickupsView {
       if (!obj.visible) return;
       const ph = Number(obj.userData.phase);
       obj.position.y = Number(obj.userData.baseY) + Math.sin(this.time * 2.4 + ph) * 0.06;
-      obj.rotation.y = this.time * (p.kind === 'goldenAcorn' ? 1.6 : 1.1) + ph;
+      // Scrolls and healing acorns turn slowly, so they read as special.
+      const slow = p.kind === 'scroll' || p.kind === 'acorn';
+      obj.rotation.y = this.time * (slow ? 0.7 : 1.1) + ph;
     });
     for (const [id, post] of this.posts) {
       const on = sim.checkpoint.id === id;

@@ -1,8 +1,9 @@
 # Nutshell Ninja
 
 A 3D side-scroller for desktop browsers, built with three.js. Hazel is a ninja squirrel with a
-twig katana, hazelnut nunchaku, acorn-cap shuriken and a bag of woodland bombs. She fights her way
-through the Whispering Oaks to the Bramble Badger.
+twig katana, hazelnut nunchaku, shuriken and a bag of woodland bombs: chestnut burrs, pinecones
+that split in three and puffballs that confuse. She fights her way through the Whispering Oaks to
+the Bramble Badger.
 
 This is the first vertical slice: one complete forest level, made to look and play like the
 finished game before the neighborhood and city levels are built.
@@ -48,13 +49,17 @@ is the way through the badger's final phase on Ninja.
 | Normal  | 6      | as designed                     | 10 ticks     | 120 HP                                  |
 | Ninja   | 4      | 1.5× damage, faster, aggressive | 6 ticks      | 150 HP; phase 3 must be parried         |
 
-Health is counted in acorns, two halves each. Ticks are 1/120 s.
+Health is counted in acorns, two halves each. Acorns are also what heals: each one picked up
+restores a whole acorn, and defeated foes sometimes drop one while Hazel is hurt. Ticks are 1/120 s.
 
 ## The level
 
 Whispering Oaks runs from a sunny meadow tutorial through root tunnels, a canopy climb, a creek of
-floating logs and a beetle gauntlet to the boss clearing. It has three checkpoints, five golden
-acorns, and a results screen that ranks you on time, style, deaths and golden acorns.
+floating logs and a beetle gauntlet to the boss clearing. It has three checkpoints, a trail of
+berries to collect, healing acorns and five hidden ninja scrolls. The results screen ranks you on
+time, style, deaths and scrolls, and shows the run's stats: time, deaths, restarts and best combo;
+berries, scrolls and acorns collected; foes defeated and parries; and every throw, hit and swing
+by weapon.
 
 ## Development
 

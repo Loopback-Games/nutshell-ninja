@@ -11,7 +11,7 @@ export interface LevelIssue {
 
 export interface ValidateOptions {
   /**
-   * Also enforce the vertical slice's content rules: 3 checkpoints, 5 golden acorns, one boss
+   * Also enforce the vertical slice's content rules: 3 checkpoints, 5 scrolls, one boss
    * start and one arena lock. Off for test beds like the sandbox.
    */
   slice?: boolean;
@@ -97,8 +97,8 @@ export function validateLevel(l: LevelDef, opts: ValidateOptions = {}): LevelIss
     if (l.checkpoints.length !== 3) {
       add('checkpoint-count', `expected 3 checkpoints, found ${l.checkpoints.length}`);
     }
-    const golden = l.pickups.filter((p) => p.kind === 'goldenAcorn').length;
-    if (golden !== 5) add('golden-count', `expected 5 golden acorns, found ${golden}`);
+    const scrolls = l.pickups.filter((p) => p.kind === 'scroll').length;
+    if (scrolls !== 5) add('scroll-count', `expected 5 scrolls, found ${scrolls}`);
     for (const kind of ['bossStart', 'arenaLock'] as const) {
       const n = l.triggers.filter((t) => t.kind === kind).length;
       if (n !== 1) add(`${kind}-count`, `expected one ${kind} trigger, found ${n}`);

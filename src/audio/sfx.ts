@@ -13,9 +13,10 @@ export type SfxName =
   | 'throw'
   | 'explosion'
   | 'puff'
-  | 'acorn'
-  | 'golden'
-  | 'berry'
+  | 'collect'
+  | 'heal'
+  | 'secret'
+  | 'fanfare'
   | 'hurt'
   | 'ko'
   | 'checkpoint'
@@ -40,9 +41,10 @@ export const ALL_SFX: readonly SfxName[] = [
   'throw',
   'explosion',
   'puff',
-  'acorn',
-  'golden',
-  'berry',
+  'collect',
+  'heal',
+  'secret',
+  'fanfare',
   'hurt',
   'ko',
   'checkpoint',
@@ -80,7 +82,7 @@ export const EVENT_SFX: Readonly<Record<string, SfxName>> = {
   split: 'puff',
   splash: 'puff',
   stick: 'shellBlock',
-  pickup: 'acorn',
+  pickup: 'collect',
   playerHurt: 'hurt',
   thorns: 'hurt',
   playerKo: 'ko',
@@ -99,7 +101,7 @@ export const EVENT_SFX: Readonly<Record<string, SfxName>> = {
   vineErupt: 'bossSlam',
   // The claw combo's tell is a bright ping: the cue to get ready to parry.
   clawTell: 'uiSelect',
-  bossDefeated: 'golden',
+  bossDefeated: 'fanfare',
   swap: 'uiMove',
   empty: 'uiMove',
 };
@@ -141,9 +143,9 @@ export function sfxFor(e: SimEvent): { name: SfxName; opts: SfxOptions } | null 
   if (e.type === 'hit' && typeof d?.damage === 'number' && d.damage >= 3) name = 'heavyHit';
   if (e.type === 'pickup') {
     const kind = d?.kind;
-    if (kind === 'goldenAcorn') name = 'golden';
-    else if (kind === 'berry') name = 'berry';
-    else if (kind !== 'acorn') opts.pitch = 0.8; // ammo
+    if (kind === 'scroll') name = 'secret';
+    else if (kind === 'acorn') name = 'heal';
+    else if (kind !== 'berry') opts.pitch = 0.8; // ammo
   }
   if (e.type === 'swing' && typeof d?.move === 'string' && d.move.includes('heavy'))
     opts.pitch = 0.75;
@@ -237,13 +239,15 @@ export class Sfx {
         return this.burst(bus, t, 0.6, 1200 * p, 0.9, 'lowpass');
       case 'puff':
         return this.burst(bus, t, 0.35, 900 * p, 0.9, 'lowpass');
-      case 'acorn':
+      case 'collect':
         this.tone(bus, t, 'sine', 1320 * p, 0.08, 0.3);
         return this.tone(bus, t + 0.06, 'sine', 1760 * p, 0.12, 0.3);
-      case 'golden':
+      // A found scroll and the boss falling share the bell run.
+      case 'secret':
+      case 'fanfare':
         [523, 659, 784, 1047].forEach((f, i) => this.bell(bus, t + i * 0.08, f * p, 0.8, 0.35));
         return t + 1.1;
-      case 'berry':
+      case 'heal':
         this.slide(bus, t, 'sine', 500 * p, 900 * p, 0.15, 0.35);
         return this.tone(bus, t + 0.12, 'sine', 1200 * p, 0.15, 0.25);
       case 'hurt':

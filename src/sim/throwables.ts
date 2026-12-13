@@ -3,15 +3,19 @@ import { overlaps, slopeHeight, type Box, type CollisionWorld } from './collisio
 import type { Attack } from './combat';
 import type { Vec2 } from './level';
 import { DT } from './loop';
+import type { Rng } from './rng';
 import type { Sim } from './sim';
+import type { ThrowKind } from './stats';
 import { TUNING } from './tuning';
 
-export type BombKind = 'acorn' | 'pinecone' | 'puffball';
+export type BombKind = 'chestnut' | 'pinecone' | 'puffball';
 export type AmmoKind = 'shurikens' | BombKind;
+/** What a defeated enemy can leave behind: ammo, or an acorn that heals. */
+export type DropKind = AmmoKind | 'acorn';
 export const PROJECTILE_KINDS = [
   'shuriken',
   'stinger',
-  'acorn',
+  'chestnut',
   'pinecone',
   'puffball',
   'bomblet',
@@ -25,22 +29,38 @@ export interface Inventory {
 
 export const INVENTORY_MAX: Inventory = {
   shurikens: 10,
-  bombs: { acorn: 5, pinecone: 3, puffball: 2 },
+  bombs: { chestnut: 5, pinecone: 3, puffball: 2 },
 };
 export const INVENTORY_START: Inventory = {
   shurikens: 10,
-  bombs: { acorn: 3, pinecone: 1, puffball: 1 },
+  bombs: { chestnut: 3, pinecone: 1, puffball: 1 },
 };
-export const AMMO_KINDS: readonly AmmoKind[] = ['shurikens', 'acorn', 'pinecone', 'puffball'];
+export const AMMO_KINDS: readonly AmmoKind[] = [
+  'shurikens',
+  'chestnut',
+  'pinecone',
+  'puffball',
+];
 /** How much one pickup of each kind restores. */
 export const AMMO_PICKUP: Readonly<Record<AmmoKind, number>> = {
   shurikens: 5,
-  acorn: 1,
+  chestnut: 1,
   pinecone: 1,
   puffball: 1,
 };
-/** Chance a defeated enemy leaves an ammo drop. */
+/** One acorn of health (two half-points): what a healing acorn restores. */
+export const ACORN_HEAL = 2;
+/** Chance a defeated enemy leaves a drop. */
 export const DROP_CHANCE = 0.35;
+/** When Hazel is missing health, this share of drops are healing acorns instead of ammo. */
+export const HEAL_DROP_SHARE = 0.5;
+
+/** What a defeated enemy drops, if anything. `hurt`: Hazel is below full health. */
+export function rollDrop(rng: Rng, hurt: boolean): DropKind | null {
+  if (rng.next() >= DROP_CHANCE) return null;
+  if (hurt && rng.next() < HEAL_DROP_SHARE) return 'acorn';
+  return AMMO_KINDS[rng.int(0, AMMO_KINDS.length)] ?? 'shurikens';
+}
 
 /** Projectile hit ids start here, so they never collide with melee hit ids. */
 export const PROJECTILE_HIT_BASE = 1_000_000;
@@ -52,7 +72,7 @@ export const REFLECTED_STINGER = { speed: 14, damage: 3 } as const;
 export const BOMB_GRAVITY = 30;
 export const MAX_CHARGE_TICKS = 96;
 const LAUNCH_ANGLE = (50 * Math.PI) / 180;
-const ACORN = { fuse: 144, radius: 2.2, damage: 4, knockback: 10 } as const;
+const CHESTNUT = { fuse: 144, radius: 2.2, damage: 4, knockback: 10 } as const;
 const BOMBLET = { speed: 7, radius: 1.4, damage: 2, knockback: 6, fuse: 120 } as const;
 const PINECONE_FUSE = 240;
 const PUFFBALL_FUSE = 60;
@@ -65,7 +85,7 @@ const ROLL_FRICTION = 8;
 const RADIUS: Readonly<Record<ProjectileKind, number>> = {
   shuriken: 0.12,
   stinger: 0.1,
-  acorn: 0.16,
+  chestnut: 0.16,
   pinecone: 0.18,
   puffball: 0.2,
   bomblet: 0.1,
@@ -176,12 +196,12 @@ function flyStep(b: Body, gravity: number, world: CollisionWorld): Contact {
 }
 
 /**
- * The flight path of an acorn bomb thrown with velocity v from `from` (its bottom-center),
+ * The flight path of a chestnut bomb thrown with velocity v from `from` (its bottom-center),
  * up to and including its first contact. Points are the bomb's center.
  */
 export function predictArc(v: Vec2, from: Vec2, world: CollisionWorld, steps: number): Vec2[] {
-  const b = makeBody('acorn', from.x, from.y, v.x, v.y);
-  const r = RADIUS.acorn;
+  const b = makeBody('chestnut', from.x, from.y, v.x, v.y);
+  const r = RADIUS.chestnut;
   const out: Vec2[] = [{ x: b.x, y: b.y + r }];
   for (let i = 0; i < steps; i++) {
     const contact = flyStep(b, BOMB_GRAVITY, world);
@@ -240,6 +260,9 @@ export class Projectile {
   age = 0;
   removed = false;
   damage: number;
+  /** The run-stats throw this came from (a pinecone's bomblets share it); -1 if not Hazel's. */
+  throwId = -1;
+  throwKind: ThrowKind | null = null;
 
   constructor(
     readonly id: number,
@@ -254,8 +277,8 @@ export class Projectile {
     this.body = makeBody(kind, x, y, vx, vy);
     this.damage = kind === 'stinger' ? STINGER.damage : SHURIKEN.damage;
     this.fuse =
-      kind === 'acorn'
-        ? ACORN.fuse
+      kind === 'chestnut'
+        ? CHESTNUT.fuse
         : kind === 'pinecone'
           ? PINECONE_FUSE
           : kind === 'puffball'
@@ -329,9 +352,9 @@ export class Projectile {
       sim.actors.some((a) => a.health > 0 && overlaps(bodyBox(a.body), bodyBox(b)));
 
     switch (this.kind) {
-      case 'acorn':
+      case 'chestnut':
         this.bounce(contact, vyBefore);
-        if (touchesEnemy || this.fuse <= 0) this.detonate(sim, { ...ACORN, launches: true });
+        if (touchesEnemy || this.fuse <= 0) this.detonate(sim, { ...CHESTNUT, launches: true });
         break;
       case 'bomblet':
         if ((contact !== 'none' && this.age > 2) || touchesEnemy || this.fuse <= 0) {
@@ -379,7 +402,7 @@ export class Projectile {
     const c = center(this.body);
     for (const deg of [-30, 0, 30]) {
       const a = (deg * Math.PI) / 180;
-      sim.addProjectile(
+      const bomblet = sim.addProjectile(
         'bomblet',
         'player',
         sim.player.id,
@@ -388,19 +411,24 @@ export class Projectile {
         Math.sin(a) * BOMBLET.speed,
         Math.cos(a) * BOMBLET.speed,
       );
+      bomblet.throwId = this.throwId;
+      bomblet.throwKind = this.throwKind;
     }
     sim.emit('split', c.x, c.y);
   }
 }
 
-/** Ammo left by a defeated enemy; the player collects it by touching it, unless already full. */
-export class AmmoDrop {
+/**
+ * Left by a defeated enemy; the player collects it by touching it. Ammo stays put when that ammo
+ * is full; a healing acorn is always taken.
+ */
+export class Drop {
   readonly body: Body;
   removed = false;
 
   constructor(
     readonly id: number,
-    readonly kind: AmmoKind,
+    readonly kind: DropKind,
     x: number,
     y: number,
   ) {
@@ -424,9 +452,12 @@ export class AmmoDrop {
     moveBody(b, sim.world, DT);
     const p = sim.player;
     if (p.state === 'ko' || !overlaps(bodyBox(b), bodyBox(p.body))) return;
-    if (addAmmo(p.inventory, this.kind)) {
-      this.removed = true;
-      sim.emit('pickup', b.x, b.y, { kind: this.kind });
+    if (this.kind === 'acorn') {
+      p.health = Math.min(p.maxHealth, p.health + ACORN_HEAL);
+    } else if (!addAmmo(p.inventory, this.kind)) {
+      return;
     }
+    this.removed = true;
+    sim.emit('pickup', b.x, b.y, { kind: this.kind });
   }
 }

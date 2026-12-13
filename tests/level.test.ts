@@ -29,7 +29,7 @@ describe('validator', () => {
     const codes = validateLevel(l).map((i) => i.code);
     expect(codes).toContain('section-gap');
     expect(codes).toContain('checkpoint-count');
-    expect(codes).toContain('golden-count');
+    expect(codes).toContain('scroll-count');
     expect(codes).toContain('bossStart-count');
     expect(codes).toContain('arenaLock-count');
   });
@@ -81,9 +81,19 @@ describe('Whispering Oaks', () => {
     expect(validateLevel(whisperingOaks)).toEqual([]);
   }, 60_000);
 
-  it('has 3 checkpoints and 5 golden acorns', () => {
+  it('has 3 checkpoints and 5 scrolls', () => {
     expect(whisperingOaks.checkpoints).toHaveLength(3);
-    expect(whisperingOaks.pickups.filter((p) => p.kind === 'goldenAcorn')).toHaveLength(5);
+    expect(whisperingOaks.pickups.filter((p) => p.kind === 'scroll')).toHaveLength(5);
+  });
+
+  it('heals with 6 acorns and lays its trails in 81 berries', () => {
+    const count = (k: string) => whisperingOaks.pickups.filter((p) => p.kind === k).length;
+    expect(count('acorn')).toBe(6);
+    expect(count('berry')).toBe(81);
+    expect(count('bombChestnut')).toBe(2);
+    expect(
+      whisperingOaks.pickups.some((p) => String(p.kind).toLowerCase().includes('golden')),
+    ).toBe(false);
   });
 
   it('runs meadow, roots, canopy, creek, gauntlet, boss over about 420 units', () => {
@@ -98,11 +108,11 @@ describe('Whispering Oaks', () => {
     expect(whisperingOaks.bounds.maxX - whisperingOaks.bounds.minX).toBeCloseTo(420, -1);
   });
 
-  it('puts one golden acorn in each of the first five sections', () => {
-    const golden = whisperingOaks.pickups.filter((p) => p.kind === 'goldenAcorn');
+  it('puts one scroll in each of the first five sections', () => {
+    const scrolls = whisperingOaks.pickups.filter((p) => p.kind === 'scroll');
     const sections = whisperingOaks.sections.slice(0, 5);
     for (const s of sections) {
-      expect(golden.filter((g) => g.x >= s.fromX && g.x < s.toX)).toHaveLength(1);
+      expect(scrolls.filter((g) => g.x >= s.fromX && g.x < s.toX)).toHaveLength(1);
     }
   });
 

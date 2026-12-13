@@ -6,10 +6,10 @@ export interface Vec2 {
 }
 
 export type PickupKind =
-  | 'acorn'
-  | 'goldenAcorn'
   | 'berry'
-  | 'bombAcorn'
+  | 'scroll'
+  | 'acorn'
+  | 'bombChestnut'
   | 'bombPinecone'
   | 'bombPuffball'
   | 'shurikens'

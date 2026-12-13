@@ -1,6 +1,7 @@
 /**
  * Dev-only enemy lineup under the game's lighting and post stack: `vite` then open
  * /tools/gallery/?enemy=hornet&state=hover&angle=0&zoom=1. Never part of the build.
+ * `?pickup=<kind>` shows a level pickup and `?bomb=<kind>` a thrown bomb instead.
  */
 import {
   Box3,
@@ -23,9 +24,15 @@ import { createLighting } from '../../src/view/lighting';
 import { PostStack } from '../../src/view/post';
 import { QUALITY } from '../../src/view/quality';
 import { createRenderer } from '../../src/view/renderer';
+import { PickupModels } from '../../src/view/pickups';
+import { Models } from '../../src/view/throwables';
+import { PROJECTILE_KINDS } from '../../src/sim/throwables';
+import type { PickupKind } from '../../src/sim/level';
 
 const params = new URLSearchParams(location.search);
-const kind = params.get('enemy') ?? 'all';
+const pickup = params.get('pickup');
+const bomb = params.get('bomb');
+const kind = params.get('enemy') ?? (pickup || bomb ? 'none' : 'all');
 const state = params.get('state');
 const angle = Number(params.get('angle') ?? 0);
 const zoom = Number(params.get('zoom') ?? 1);
@@ -99,6 +106,30 @@ if (kind === 'eye') {
       scene.add(e.root);
     }
   });
+}
+
+const PICKUPS: readonly PickupKind[] = [
+  'berry',
+  'scroll',
+  'acorn',
+  'bombChestnut',
+  'bombPinecone',
+  'bombPuffball',
+  'shurikens',
+  'nunchaku',
+];
+const pickupKind = PICKUPS.find((k) => k === pickup);
+if (pickupKind) {
+  const o = new PickupModels().make(pickupKind);
+  o.position.y = 0.3;
+  scene.add(o);
+}
+const bombKind = PROJECTILE_KINDS.find((k) => k === bomb);
+if (bombKind) {
+  const o = new Models().forProjectile(bombKind);
+  o.position.y = 0.3;
+  o.traverse((c) => (c.castShadow = true));
+  scene.add(o);
 }
 
 // Step the views to a fixed moment so captures are repeatable, then frame what they drew.

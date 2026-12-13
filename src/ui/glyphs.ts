@@ -63,8 +63,8 @@ const PROMPTS: Readonly<Record<string, Prompt>> = {
   heavy: { text: 'Press {k} for a heavy strike that breaks guards', actions: ['heavy'] },
   dodge: { text: 'Press {k} to roll through danger', actions: ['dodge'] },
   block: { text: 'Hold {k} to block; tap it just before a hit to parry', actions: ['block'] },
-  shuriken: { text: 'Press {k} to throw an acorn-cap shuriken', actions: ['shuriken'] },
-  bomb: { text: 'Hold {k} to aim an acorn bomb, release to throw', actions: ['bomb'] },
+  shuriken: { text: 'Press {k} to throw a shuriken', actions: ['shuriken'] },
+  bomb: { text: 'Hold {k} to aim a chestnut bomb, release to throw', actions: ['bomb'] },
 };
 
 export const PROMPT_IDS: readonly string[] = Object.keys(PROMPTS);

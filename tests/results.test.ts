@@ -31,29 +31,29 @@ class MemoryStorage implements Storage {
 
 const PAR = 1000;
 const run = (over: Partial<Parameters<typeof levelRank>[0]> = {}) =>
-  levelRank({ timeTicks: PAR, parTicks: PAR, deaths: 0, bestStyle: 'S', golden: 5, ...over });
+  levelRank({ timeTicks: PAR, parTicks: PAR, deaths: 0, bestStyle: 'S', scrolls: 5, ...over });
 
 describe('levelRank', () => {
   it('a perfect run is S and a disaster is D', () => {
     expect(run()).toBe('S');
-    expect(run({ timeTicks: PAR * 3, deaths: 9, bestStyle: 'D', golden: 0 })).toBe('D');
+    expect(run({ timeTicks: PAR * 3, deaths: 9, bestStyle: 'D', scrolls: 0 })).toBe('D');
   });
 
-  it('weights time 40%, style 30%, deaths 20%, golden 10%', () => {
+  it('weights time 40%, style 30%, deaths 20%, scrolls 10%', () => {
     // 0.4 + 0.3 + 0.2 + 0 = 0.9: exactly the S line.
-    expect(run({ golden: 0 })).toBe('S');
+    expect(run({ scrolls: 0 })).toBe('S');
     // 0.4 + 0.225 + 0.2 + 0 = 0.825.
-    expect(run({ golden: 0, bestStyle: 'A' })).toBe('A');
+    expect(run({ scrolls: 0, bestStyle: 'A' })).toBe('A');
     // Time at twice par scores nothing: 0 + 0.3 + 0.2 + 0.1 = 0.6.
     expect(run({ timeTicks: PAR * 2 })).toBe('B');
     // 0 + 0.15 + 0.2 + 0 = 0.35: exactly the C line.
-    expect(run({ timeTicks: PAR * 2, bestStyle: 'B', golden: 0 })).toBe('C');
+    expect(run({ timeTicks: PAR * 2, bestStyle: 'B', scrolls: 0 })).toBe('C');
     // One death fewer points than none: 0 + 0.15 + 0.16 + 0 = 0.31.
-    expect(run({ timeTicks: PAR * 2, bestStyle: 'B', golden: 0, deaths: 1 })).toBe('D');
+    expect(run({ timeTicks: PAR * 2, bestStyle: 'B', scrolls: 0, deaths: 1 })).toBe('D');
   });
 
   it('beating par scores no more than matching it', () => {
-    expect(run({ timeTicks: PAR / 2, golden: 0, bestStyle: 'A' })).toBe('A');
+    expect(run({ timeTicks: PAR / 2, scrolls: 0, bestStyle: 'A' })).toBe('A');
   });
 });
 
@@ -104,12 +104,35 @@ describe('save data', () => {
         'whispering-oaks': {
           timeTicks: 40000,
           rank: 'A',
-          golden: [true, false, true, false, true],
+          scrolls: [true, false, true, false, true],
         },
       },
     };
     writeSave(s, save);
     expect(loadSave(s)).toEqual(save);
+  });
+
+  it("loads an old save's golden flags as scrolls", () => {
+    const s = new MemoryStorage();
+    const flags = [true, false, true, false, true];
+    s.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        version: 1,
+        settings: defaultSave().settings,
+        best: { 'whispering-oaks': { timeTicks: 40000, rank: 'A', golden: flags } },
+      }),
+    );
+    const save = loadSave(s);
+    expect(save.best['whispering-oaks']).toEqual({
+      timeTicks: 40000,
+      rank: 'A',
+      scrolls: flags,
+    });
+    writeSave(s, save);
+    const written: unknown = JSON.parse(s.getItem(SAVE_KEY) ?? '{}');
+    expect(written).toMatchObject({ best: { 'whispering-oaks': { scrolls: flags } } });
+    expect(JSON.stringify(written)).not.toContain('golden');
   });
 
   it('writeSave survives a storage that refuses writes', () => {
@@ -140,6 +163,13 @@ describe('promptText', () => {
       expect(promptText(t.value, 'keyboard'), t.value).not.toBe('');
     }
     expect(promptText('nope', 'keyboard')).toBe('');
+  });
+
+  it('names the chestnut bomb and the shuriken', () => {
+    expect(promptText('bomb', 'keyboard')).toMatch(
+      /^Hold .+ to aim a chestnut bomb, release to throw$/,
+    );
+    expect(promptText('shuriken', 'keyboard')).toMatch(/^Press .+ to throw a shuriken$/);
   });
 });
 
@@ -180,7 +210,54 @@ describe('run results', () => {
     const r = runResults(sim);
     expect(r.timeTicks).toBe(240);
     expect(r.parTicks).toBe(DEFAULT_PAR_TICKS);
-    expect(r).toMatchObject({ acorns: 0, golden: 0, goldenTotal: 0, deaths: 0, bestCombo: 0 });
+    expect(r).toMatchObject({
+      berries: 0,
+      scrolls: 0,
+      scrollsTotal: 0,
+      deaths: 0,
+      bestCombo: 0,
+    });
     expect(r.rank).toMatch(/^[DCBAS]$/);
+  });
+
+  it('results carry the stats', () => {
+    const level = {
+      ...arena([
+        { kind: 'beetle' as const, x: 20, y: 0 },
+        { kind: 'beetle' as const, x: 25, y: 0 },
+      ]),
+      pickups: [
+        { kind: 'acorn' as const, x: 0.3, y: 0.3 },
+        { kind: 'acorn' as const, x: 30, y: 0.3 },
+      ],
+      triggers: [
+        {
+          id: 'boss',
+          kind: 'bossStart' as const,
+          box: { minX: 35, maxX: 36, minY: 0, maxY: 3 },
+          value: 'badger',
+        },
+      ],
+    };
+    const sim = new Sim(level, 'normal', 1);
+    const pad = new Pad(sim);
+    pad.step();
+    pad.step(['shuriken']);
+    pad.run(10);
+    const first = sim.actors[0];
+    if (!first) throw new Error('no beetle');
+    first.health = 0;
+    pad.run(5);
+    const r = runResults(sim);
+    expect(r.acorns).toBe(1);
+    expect(r.acornsTotal).toBe(2);
+    expect(r.stats.thrown.shuriken).toBe(1);
+    expect(r.stats).toMatchObject({
+      parries: 0,
+      restarts: 0,
+      defeated: 1,
+      enemiesTotal: 3,
+      hasNunchaku: false,
+    });
   });
 });

@@ -494,6 +494,7 @@ async function boot(): Promise<void> {
     new CrowView(quality.outlines).root,
     ...PROJECTILE_KINDS.map((k) => models.forProjectile(k)),
     ...AMMO_KINDS.map((k) => models.forDrop(k)),
+    models.forDrop('acorn'),
   ];
   if (!badger.root.parent) samples.push(badger.root);
   for (const type of ['hit', 'explode', 'cloud', 'parry', 'shellBlock']) {
