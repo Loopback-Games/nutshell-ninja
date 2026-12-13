@@ -1,5 +1,27 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { playwright } from '@vitest/browser-playwright';
-import { defineConfig } from 'vitest/config';
+import { defineConfig, type Plugin } from 'vitest/config';
+
+/** Serves tests/replays/<name>.json at <base>replays/ in dev only: replays never ship. */
+function devReplays(): Plugin {
+  return {
+    name: 'dev-replays',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const m = /\/replays\/([\w-]+)\.json(?:\?|$)/.exec(req.url ?? '');
+        const file = m?.[1] ? resolve('tests/replays', `${m[1]}.json`) : null;
+        if (!file || !existsSync(file)) {
+          next();
+          return;
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(readFileSync(file));
+      });
+    },
+  };
+}
 
 // Project pages are served from https://<org>.github.io/<repo>/; the justfile owns the default
 // and CI sets it deliberately, so a build is the same wherever it runs.
@@ -7,6 +29,7 @@ const base = process.env.BASE_PATH || '/';
 
 export default defineConfig({
   base,
+  plugins: [devReplays()],
   build: {
     target: 'es2022',
     assetsInlineLimit: 0,

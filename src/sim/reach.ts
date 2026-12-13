@@ -11,7 +11,8 @@ const JUMP_DELAYS = [0, 6, 12, 18] as const;
 /** A tap jump is held this long: past the apex, so it isn't cut short. */
 const FULL_JUMP_HOLD = 40;
 
-type Script = 'jump' | 'glide' | 'double' | 'doubleGlide' | 'wallFlip' | 'wallKeep' | 'slide';
+export type Script =
+  'jump' | 'glide' | 'double' | 'doubleGlide' | 'wallFlip' | 'wallKeep' | 'slide';
 const SCRIPTS: readonly Script[] = [
   'jump',
   'glide',
@@ -22,7 +23,7 @@ const SCRIPTS: readonly Script[] = [
   'slide',
 ];
 
-interface ScriptState {
+export interface ScriptState {
   dir: 1 | -1;
   jumpedAt: number;
   doubled: boolean;
@@ -33,7 +34,7 @@ interface ScriptState {
 }
 
 /** The buttons a script holds on tick t, given the player's state after the previous tick. */
-function held(
+export function held(
   script: Script,
   k: number,
   t: number,
@@ -150,12 +151,22 @@ export function canReach(
   to: Vec2,
   world = new CollisionWorld(l.colliders),
 ): boolean {
+  return findScript(l, from, to, world) !== null;
+}
+
+/** The first input script that gets from `from` to `to`, as canReach searches them. */
+export function findScript(
+  l: LevelDef,
+  from: Vec2,
+  to: Vec2,
+  world = new CollisionWorld(l.colliders),
+): { script: Script; k: number; dir: 1 | -1 } | null {
   for (const dir of [1, -1] as const) {
     for (const script of SCRIPTS) {
       for (const k of JUMP_DELAYS) {
-        if (runScript(world, from, to, script, k, dir)) return true;
+        if (runScript(world, from, to, script, k, dir)) return { script, k, dir };
       }
     }
   }
-  return false;
+  return null;
 }

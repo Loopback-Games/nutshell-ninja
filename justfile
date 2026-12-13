@@ -68,9 +68,13 @@ smoke: build browsers
     wait-on -t 60000 http://localhost:{{ preview_port }}/
     node scripts/smoke.mjs http://localhost:{{ preview_port }}/ screenshots
 
-ci: install lint security coverage build smoke
+# Drive the real page end to end: replays, results, a gamepad stub, section screenshots.
+e2e: browsers
+    playwright test --trace off
 
-check: lint security test build smoke
+ci: install lint security coverage build smoke e2e
+
+check: lint security test build smoke e2e
 
 clean:
-    rm -rf dist node_modules screenshots coverage
+    rm -rf dist node_modules screenshots coverage test-results playwright-report

@@ -55,6 +55,16 @@ import { Ui } from './ui/ui';
 import { loadSave, type Settings } from './ui/storage';
 import { Sfx, sfxFor } from './audio/sfx';
 import { Music, MusicDirector } from './audio/music';
+import { LEVELS } from './levels';
+import { simHash } from './sim/hash';
+import { EMPTY_FRAME, type InputFrame } from './sim/input';
+import {
+  parseReplay,
+  ReplayPlayer,
+  ReplayRecorder,
+  simForReplay,
+  type ReplayFile,
+} from './sim/replay';
 
 /** How far below the arena floor the locked camera may still look. */
 const CAMERA_FLOOR_MARGIN = 3.4;
@@ -63,7 +73,18 @@ const VICTORY_TICKS = 3 * SIM_HZ;
 
 declare global {
   interface Window {
-    __nn?: { sim: Sim; preset: string; gpu: string; camera: PerspectiveCamera; ui: Ui };
+    __nn?: {
+      sim: Sim;
+      tick: number;
+      hash: string;
+      scene: string;
+      player: { x: number; y: number; health: number; state: string };
+      replayDone: boolean;
+      preset: string;
+      gpu: string;
+      camera: PerspectiveCamera;
+      ui: Ui;
+    };
   }
 }
 
@@ -92,6 +113,15 @@ function forestEnvironment(renderer: WebGLRenderer) {
   return tex;
 }
 
+/** Fetches and checks a replay file; a missing or malformed one stops the boot loudly. */
+async function loadReplay(url: string): Promise<ReplayFile> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`replay ${url}: HTTP ${res.status}`);
+  const file = parseReplay(await res.json());
+  if (!file) throw new Error(`replay ${url}: not a replay file`);
+  return file;
+}
+
 async function boot(): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#game');
   if (!canvas) throw new Error('missing #game canvas');
@@ -117,9 +147,17 @@ async function boot(): Promise<void> {
   if (!uiRoot) throw new Error('missing #ui overlay');
   const perf = params.has('perf') ? new PerfOverlay(uiRoot, gpu, preset) : null;
 
+  // ?replay=<name> plays tests/replays/<name>.json (served in dev builds only); add &fast to
+  // step it as fast as the machine allows.
+  const replayName = params.get('replay');
+  const replay = replayName
+    ? await loadReplay(`${import.meta.env.BASE_URL}replays/${replayName}.json`)
+    : null;
   // ?level=sandbox keeps the movement test bed reachable.
-  const level = params.get('level') === 'sandbox' ? sandbox : whisperingOaks;
-  let sim = new Sim(level, 'normal', 1);
+  const level =
+    (replay && LEVELS[replay.level]) ||
+    (params.get('level') === 'sandbox' ? sandbox : whisperingOaks);
+  let sim = replay ? simForReplay(level, replay) : new Sim(level, 'normal', 1);
   const base = import.meta.env.BASE_URL;
   const loader = new TextureLoader();
   const tex = (path: string) => loader.loadAsync(`${base}${path}`);
@@ -230,12 +268,35 @@ async function boot(): Promise<void> {
   const prev = new Vector2(sim.player.body.x, sim.player.body.y);
   const curr = prev.clone();
 
+  // ?record (dev builds): every run is recorded; F9 downloads it as a replay file.
+  const recording = import.meta.env.DEV && params.has('record');
+  let recorder: ReplayRecorder | null = null;
+  let replayer = replay ? new ReplayPlayer(replay) : null;
+  let replayDone = false;
+  if (recording) {
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'F9' || !recorder) return;
+      e.preventDefault();
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(recorder.toFile(simHash(sim)))], { type: 'application/json' }),
+      );
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `nutshell-ninja-${level.id}-${sim.tick}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  }
+
   function newRun(difficulty: Difficulty): void {
     scene.remove(runGroup);
     runGroup.traverse((o) => {
       if (o instanceof Mesh) o.geometry.dispose();
     });
-    sim = new Sim(level, difficulty, 1);
+    sim = replay ? simForReplay(level, replay) : new Sim(level, difficulty, 1);
+    replayer = replay ? new ReplayPlayer(replay) : null;
+    replayDone = false;
+    recorder = recording ? new ReplayRecorder({ seed: 1, level: level.id, difficulty }) : null;
     runGroup = new Group();
     enemies = new EnemyViews(runGroup, quality.outlines, badger);
     arenaView = level.arena ? new ArenaView(runGroup, level.arena) : null;
@@ -270,37 +331,55 @@ async function boot(): Promise<void> {
     if (document.hidden) ui.pause();
   });
 
+  /** The victory pause is over: hand over to the results screen. */
+  const victoryOver = () =>
+    sim.finishTick !== null && sim.tick - sim.finishTick >= VICTORY_TICKS;
+
+  /** One sim tick with its view bookkeeping. `quiet` skips effects and sounds (fast replays). */
+  function stepOnce(frame: InputFrame, quiet: boolean): void {
+    prev.copy(curr);
+    recorder?.push(frame);
+    sim.step(frame);
+    curr.set(sim.player.body.x, sim.player.body.y);
+    enemies.afterStep(sim);
+    throwables.afterStep(sim);
+    for (const e of sim.drainEvents()) {
+      if (e.type === 'respawn') {
+        // The sim already ignores buttons held through the fade; keep the sampler in step.
+        input.rebaseline();
+        fadeIn = 1;
+      }
+      if (quiet) continue;
+      if (e.type === 'land') hazel.squash(0.85);
+      if (e.type === 'jump' || e.type === 'doubleJump') hazel.squash(1.1);
+      if (e.type === 'hit' && typeof e.data?.target === 'number') enemies.flash(e.data.target);
+      fx.spawn(e);
+      const s = sfxFor(e);
+      if (s) sfx.play(s.name, { ...s.opts, pan: panAt(e.x) });
+    }
+  }
+
+  /** The next input: the replay's while it lasts, else the player's. */
+  function nextFrame(): InputFrame {
+    if (!replayer) return input.sample();
+    const f = replayer.next();
+    if (!f) replayDone = true;
+    return f ?? EMPTY_FRAME;
+  }
+
   const loop = new FixedLoop(
     () => {
-      const frame = input.sample();
+      const frame = nextFrame();
       if (has(frame.pressed, 'pause') && ui.screen === 'playing') {
         ui.pause();
         return;
       }
       if (ui.screen !== 'playing') return;
-      if (sim.finishTick !== null && sim.tick - sim.finishTick >= VICTORY_TICKS) {
+      if (victoryOver()) {
         ui.showResults(level.id, level.name, runResults(sim));
         return;
       }
-      prev.copy(curr);
-      sim.step(frame);
-      curr.set(sim.player.body.x, sim.player.body.y);
-      enemies.afterStep(sim);
-      throwables.afterStep(sim);
-      for (const e of sim.drainEvents()) {
-        if (e.type === 'land') hazel.squash(0.85);
-        if (e.type === 'jump' || e.type === 'doubleJump') hazel.squash(1.1);
-        if (e.type === 'hit' && typeof e.data?.target === 'number')
-          enemies.flash(e.data.target);
-        if (e.type === 'respawn') {
-          // The sim already ignores buttons held through the fade; keep the sampler in step.
-          input.rebaseline();
-          fadeIn = 1;
-        }
-        fx.spawn(e);
-        const s = sfxFor(e);
-        if (s) sfx.play(s.name, { ...s.opts, pan: panAt(e.x) });
-      }
+      stepOnce(frame, false);
     },
     (alpha) => {
       const x = prev.x + (curr.x - prev.x) * alpha;
@@ -365,6 +444,22 @@ async function boot(): Promise<void> {
   window.addEventListener('resize', resize);
   resize();
 
+  const fastReplay = replay !== null && params.has('fast');
+  /** Steps a replay in slices between paints, then shows the results if it ended in victory. */
+  function fastForward(): void {
+    for (let i = 0; i < 6000 && !replayDone; i++) {
+      const f = nextFrame();
+      if (!replayDone) stepOnce(f, true);
+    }
+    curr.set(sim.player.body.x, sim.player.body.y);
+    prev.copy(curr);
+    if (!replayDone) {
+      setTimeout(fastForward, 0);
+      return;
+    }
+    if (sim.finishTick !== null) ui.showResults(level.id, level.name, runResults(sim));
+  }
+
   let last = performance.now();
   let frameDt = 1 / 60;
   renderer.setAnimationLoop((now: number) => {
@@ -377,7 +472,7 @@ async function boot(): Promise<void> {
     if (live) music.setMode(director.update(sim));
     else if (ui.screen === 'title' || ui.screen === 'results') music.setMode('explore');
     music.update();
-    loop.advance(live ? frameDt : 0);
+    loop.advance(live && !fastReplay ? frameDt : 0);
     ui.updateHud(sim, input.lastDevice);
     // Impact freeze and menus hold the pose too.
     hazel.update(sim.hitstop > 0 || !live ? 0 : frameDt);
@@ -389,13 +484,34 @@ async function boot(): Promise<void> {
     get sim() {
       return sim;
     },
+    get tick() {
+      return sim.tick;
+    },
+    get hash() {
+      return simHash(sim);
+    },
+    /** The level section Hazel is in. */
+    get scene() {
+      const x = sim.player.body.x;
+      return level.sections.find((sec) => x >= sec.fromX && x < sec.toX)?.id ?? '';
+    },
+    get player() {
+      const p = sim.player;
+      return { x: p.body.x, y: p.body.y, health: p.health, state: p.state };
+    },
+    get replayDone() {
+      return replayDone;
+    },
     preset,
     gpu,
     camera,
     ui,
   };
-  // ?start skips the title (screenshots, perf runs); everyone else lands on it.
-  if (params.has('start')) {
+  if (replay) {
+    ui.play();
+    if (fastReplay) fastForward();
+  } else if (params.has('start')) {
+    // ?start skips the title (screenshots, perf runs); everyone else lands on it.
     newRun(ui.settings.difficulty);
     ui.play();
   } else ui.showTitle();
