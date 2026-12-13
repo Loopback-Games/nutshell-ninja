@@ -104,6 +104,19 @@ const DENSITY: Record<string, number> = {
   boss: 0.6,
 };
 
+// Open windows between groves at the overlooks, along the river, and in the arena.
+const overlooks: [number, number][] = [
+  [0, 18],
+  [28, 40],
+  [65, 100],
+  [109, 118],
+  [218, 235],
+  [241, 265],
+  [285, 308],
+  [322, 332],
+  [377, 405],
+];
+
 export const whisperingOaks: LevelDef = {
   id: 'whispering-oaks',
   name: 'Whispering Oaks',
@@ -293,6 +306,10 @@ export const whisperingOaks: LevelDef = {
       toX: s.toX,
       seed: 100 + i,
       density: DENSITY[s.mood] ?? 1,
-    }),
+    }).filter(
+      (item) =>
+        item.kind !== 'tree' ||
+        !overlooks.some(([left, right]) => item.x > left && item.x < right),
+    ),
   ]),
 };

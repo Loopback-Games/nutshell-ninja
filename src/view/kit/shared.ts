@@ -12,7 +12,7 @@ import type { Rng } from '../../sim/rng';
 import { applyStylized } from '../materials';
 
 export type KitTextureName =
-  'bark' | 'moss' | 'dirt' | 'leaf_litter' | 'stone' | 'mushroom_cap' | 'wood_end';
+  'bark' | 'moss' | 'dirt' | 'leaf_litter' | 'stone' | 'mushroom_cap' | 'wood_end' | 'oak';
 
 const textures: Partial<Record<KitTextureName, Texture>> = {};
 

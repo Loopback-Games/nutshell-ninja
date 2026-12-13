@@ -167,7 +167,7 @@ export function scatterMood(
       break;
     case 'roots':
       every(1.5, 3.5, (x) =>
-        put('glowMushroom', x, rng.range(-2.6, -1.1), rng.range(0.6, 1.1)),
+        put('glowMushroom', x, rng.range(-3.8, -1.7), rng.range(1.0, 1.85)),
       );
       every(4, 7, (x) => put('glowMushroom', x, rng.range(0.9, 1.3), rng.range(0.35, 0.6)));
       every(3, 6, (x) => put('bigMushroom', x, rng.range(-4.5, -3), rng.range(1, 1.6)));
@@ -183,6 +183,10 @@ export function scatterMood(
       }
       break;
     case 'creek':
+      // Low waterline rocks and a taller, broken silhouette behind the bank.
+      every(0.65, 1.6, (x) => put('rock', x, rng.range(-7, -6.5), rng.range(0.6, 1.7)));
+      every(0.25, 0.65, (x) => put('grassTuft', x, rng.range(-7.8, -6.5), rng.range(1.5, 3.5)));
+      every(0.7, 1.6, (x) => put('bush', x, rng.range(-16, -10), rng.range(1.3, 2.9)));
       every(2, 4, (x) => put('rock', x, rng.range(-3.5, -1.2), rng.range(0.6, 1.3)));
       every(0.5, 1, (x) => put('grassTuft', x, rng.range(-2, 1.3), rng.range(1.1, 1.5)));
       break;

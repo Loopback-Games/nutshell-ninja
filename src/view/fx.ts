@@ -110,7 +110,7 @@ export class Fx {
     } else if (e.type === 'stick') {
       this.streaks(e.x, e.y, 3);
     } else if (e.type === 'pickup') {
-      this.burst(e.x, e.y + 0.3, 3, '#fff2a8', 0.5);
+      this.burst(e.x, e.y + 0.3, 3, '#fff2a8', 0.24);
     } else if (e.type === 'slam') {
       this.smokeRing(e.x, e.y, 2.4, 12);
       this.chips(e.x, e.y + 0.05, 16);

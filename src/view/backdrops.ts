@@ -1,106 +1,118 @@
 import {
-  ClampToEdgeWrapping,
   Group,
+  MathUtils,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
-  RepeatWrapping,
   SRGBColorSpace,
   type PerspectiveCamera,
   type Texture,
 } from 'three';
+import type { LevelDef, SectionMood } from '../sim/level';
+import { MOOD_BLEND } from './mood';
 import { FX_LAYER } from './post';
 
-export type BackdropLayer = 'sky' | 'far' | 'mid' | 'near';
+type Atlas = 'valleys' | 'heights';
+type Section = LevelDef['sections'][number];
 
-interface LayerSpec {
-  name: BackdropLayer;
-  z: number;
-  /** 0 = pinned to the camera (infinitely far), 1 = moves with the world. */
-  parallax: number;
-  /** Layer height as a fraction of the visible height at its depth. */
-  heightFrac: number;
-  /** Bottom edge, as a fraction of the visible height below the camera's eye line. */
-  bottomFrac: number;
-  fog: boolean;
+// Rows are numbered from the bottom to match texture coordinates.
+const ART: Record<SectionMood, [Atlas, number]> = {
+  meadow: ['valleys', 2],
+  roots: ['heights', 2],
+  canopy: ['heights', 1],
+  creek: ['valleys', 1],
+  gauntlet: ['heights', 0],
+  boss: ['valleys', 0],
+};
+
+/** Crop a panorama to cover the screen. Keep a gutter inside its row even at the
+ * top of a jump so mip filtering cannot bleed in the neighboring landscape. */
+export function panoramaWindow(section: Section, cam: PerspectiveCamera, aspect: number) {
+  const progress = MathUtils.clamp(
+    (cam.position.x - section.fromX) / (section.toX - section.fromX),
+    0,
+    1,
+  );
+  const w = Math.min(0.99, (0.92 * cam.aspect) / aspect);
+  const h = (w * aspect) / cam.aspect;
+  const x = (1 - w) * (0.18 + 0.64 * progress);
+  const y = (1 - h) * (0.33 + 0.42 * MathUtils.clamp(cam.position.y / 18, 0, 1));
+  return { x, y, w, h };
 }
 
-export const LAYERS: readonly LayerSpec[] = [
-  { name: 'sky', z: -80, parallax: 0.02, heightFrac: 1.3, bottomFrac: 0.65, fog: false },
-  { name: 'far', z: -55, parallax: 0.1, heightFrac: 0.62, bottomFrac: 0.3, fog: true },
-  { name: 'mid', z: -35, parallax: 0.25, heightFrac: 0.85, bottomFrac: 0.42, fog: true },
-  { name: 'near', z: -18, parallax: 0.5, heightFrac: 0.75, bottomFrac: 0.62, fog: true },
-];
-
-/**
- * Painted layers behind the play lane. Each plane stays centered on the camera and scrolls its
- * texture by `parallax` of the camera's travel, so the layers tile forever and move at their own
- * depth's pace.
- */
+/** Distant vistas slide more slowly than the modeled forest. Draw the incoming
+ * view over the previous one with the same blend interval as the scene lighting. */
 export class Backdrops {
   readonly root = new Group();
-  private readonly layers: Array<{
-    spec: LayerSpec;
-    mesh: Mesh;
-    tex: Texture;
-    aspect: number;
-  }> = [];
+  private readonly views;
 
-  constructor(tex: Record<BackdropLayer, Texture>) {
+  constructor(atlases: Record<Atlas, Texture>, sections: LevelDef['sections']) {
     this.root.name = 'backdrops';
     const geo = new PlaneGeometry(1, 1);
-    LAYERS.forEach((spec, i) => {
-      const t = tex[spec.name];
-      t.colorSpace = SRGBColorSpace;
-      t.wrapS = RepeatWrapping;
-      t.wrapT = ClampToEdgeWrapping;
-      const img = t.image as { width?: number; height?: number } | undefined;
-      const aspect = img?.width && img.height ? img.width / img.height : 3;
-      const mat = new MeshBasicMaterial({
-        map: t,
-        transparent: spec.name !== 'sky',
-        depthWrite: false,
-        fog: spec.fog,
-      });
-      // Painted layers already contain aerial perspective. Use a shorter fog path
-      // so the distant tree line retains the painting's internal detail.
-      if (spec.fog)
+    this.views = [...sections]
+      .sort((a, b) => a.fromX - b.fromX)
+      .map((section, i) => {
+        const [key, row] = ART[section.mood];
+        const map = atlases[key].clone();
+        map.colorSpace = SRGBColorSpace;
+        const img = map.image as { width: number; height: number };
+        const mat = new MeshBasicMaterial({
+          map,
+          fog: false,
+          transparent: true,
+          depthWrite: false,
+        });
+        // A soft edge moves across the vista as we walk between sections.
+        // Only a narrow strip mixes two landscapes at once.
         mat.onBeforeCompile = (shader) => {
-          shader.vertexShader = shader.vertexShader.replace(
-            '#include <fog_vertex>',
-            `
-          #include <fog_vertex>
-          #ifdef USE_FOG
-            vFogDepth *= 0.46;
-          #endif
+          shader.vertexShader =
+            'varying float panoramaX;\n' +
+            shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              `
+          #include <begin_vertex>
+          panoramaX = uv.x;
         `,
-          );
+            );
+          shader.fragmentShader =
+            'varying float panoramaX;\n' +
+            shader.fragmentShader.replace(
+              '#include <map_fragment>',
+              `
+          #include <map_fragment>
+          diffuseColor.a = smoothstep(1.0, 1.35, panoramaX + opacity * 1.35);
+        `,
+            );
         };
-      const mesh = new Mesh(geo, mat);
-      mesh.layers.set(FX_LAYER);
-      mesh.renderOrder = -10 + i;
-      mesh.frustumCulled = false;
-      this.root.add(mesh);
-      this.layers.push({ spec, mesh, tex: t, aspect });
-    });
+        const mesh = new Mesh(geo, mat);
+        mesh.layers.set(FX_LAYER);
+        mesh.renderOrder = i - sections.length - 10;
+        mesh.frustumCulled = false;
+        this.root.add(mesh);
+        return { section, row, map, aspect: (3 * img.width) / img.height, mesh };
+      });
   }
 
   update(cam: PerspectiveCamera): void {
-    const tanHalf = Math.tan(((cam.fov / 2) * Math.PI) / 180);
-    for (const { spec, mesh, tex, aspect } of this.layers) {
-      const dist = cam.position.z - spec.z;
-      const visH = 2 * dist * tanHalf;
-      const visW = visH * cam.aspect;
-      const h = visH * spec.heightFrac;
-      const w = visW * 1.25;
-      const tileW = h * aspect;
-      mesh.scale.set(w, h, 1);
-      const eye = cam.position.y;
-      // Vertical: far layers ride with the camera; near ones lag a little.
-      const y = eye * (1 - spec.parallax * 0.5) - visH * spec.bottomFrac + h / 2;
-      mesh.position.set(cam.position.x, y, spec.z);
-      tex.repeat.set(w / tileW, 1);
-      tex.offset.x = ((cam.position.x * spec.parallax) / tileW - w / tileW / 2) % 1;
-    }
+    const distance = cam.position.z + 50;
+    const height = 2 * distance * Math.tan(MathUtils.degToRad(cam.fov / 2));
+    this.root.quaternion.copy(cam.quaternion);
+    this.root.position.copy(cam.position);
+    this.root.translateZ(-distance);
+    this.root.scale.set(height * cam.aspect, height, 1);
+    const half = MOOD_BLEND / 2;
+    this.views.forEach(({ section, row, map, aspect, mesh }, i) => {
+      const next = this.views[i + 1];
+      const x = cam.position.x;
+      mesh.visible =
+        (!i || x > section.fromX - half) && (!next || x < next.section.fromX + half);
+      if (!mesh.visible) return;
+      mesh.material.opacity = i
+        ? MathUtils.smoothstep(x, section.fromX - half, section.fromX + half)
+        : 1;
+      const crop = panoramaWindow(section, cam, aspect);
+      map.repeat.set(crop.w, crop.h / 3);
+      map.offset.set(crop.x, (row + crop.y) / 3);
+    });
   }
 }

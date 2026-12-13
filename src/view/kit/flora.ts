@@ -4,7 +4,6 @@ import {
   CylinderGeometry,
   DoubleSide,
   Group,
-  IcosahedronGeometry,
   Mesh,
   PlaneGeometry,
   SphereGeometry,
@@ -13,7 +12,8 @@ import {
   type Object3D,
 } from 'three';
 import type { Rng } from '../../sim/rng';
-import { heightShade, kitMaterial, mergeParts, paint, smooth } from './shared';
+import { oakSpray, oakMaterial } from './foliage';
+import { heightShade, kitMaterial, mergeParts, paint } from './shared';
 
 export type FloraKind = 'fern' | 'mushroom' | 'bush' | 'grassTuft' | 'flower';
 
@@ -27,7 +27,7 @@ export function floraGeometry(rng: Rng, kind: FloraKind): BufferGeometry {
     case 'mushroom':
       return mushroom(rng);
     case 'bush':
-      return bush(rng);
+      return oakSpray.clone().translate(0, 0.44, 0);
     case 'grassTuft':
       return grassTuft(rng);
     case 'flower':
@@ -39,6 +39,7 @@ export function floraGeometry(rng: Rng, kind: FloraKind): BufferGeometry {
 export const breezeTime = { value: 0 };
 
 export function floraMaterial(kind: FloraKind): MeshStandardMaterial {
+  if (kind === 'bush') return oakMaterial();
   if (kind === 'mushroom') {
     return kitMaterial('flora-glossy', { vertexColors: true, roughness: 0.35, rim: 0.2 });
   }
@@ -135,36 +136,6 @@ function mushroom(rng: Rng): BufferGeometry {
     parts.push(s);
   }
   return mergeParts(parts);
-}
-
-function bush(rng: Rng): BufferGeometry {
-  const blobs: BufferGeometry[] = [];
-  const n = rng.int(4, 7);
-  for (let i = 0; i < n; i++) {
-    const r = rng.range(0.22, 0.38);
-    const g = new IcosahedronGeometry(r, 2);
-    g.translate(rng.range(-0.35, 0.35), r * rng.range(0.7, 1.2), rng.range(-0.2, 0.2));
-    blobs.push(g);
-  }
-  const g = smooth(mergeParts(blobs));
-  const leaves: BufferGeometry[] = [];
-  const surface = g.getAttribute('position');
-  const normals = g.getAttribute('normal');
-  for (let i = 0; i < surface.count; i += 4) {
-    if (normals.getY(i) < -0.3) continue;
-    const leaf = new IcosahedronGeometry(1, 0);
-    leaf.scale(0.054, 0.1, 0.025);
-    leaf.translate(0, 0.035, 0);
-    leaf.rotateX(Math.acos(normals.getY(i)) * 0.78);
-    leaf.rotateY(Math.atan2(normals.getX(i), normals.getZ(i)));
-    leaf.translate(surface.getX(i), surface.getY(i), surface.getZ(i));
-    leaves.push(paint(leaf, new Color('#87bd3f').lerp(new Color('#167958'), rng.next())));
-  }
-  paint(g, new Color('#4e8f3c').offsetHSL(rng.range(-0.03, 0.03), 0, rng.range(-0.04, 0.04)));
-  g.computeBoundingBox();
-  const bush = mergeParts([g, ...leaves]);
-  heightShade(bush, 0, g.boundingBox?.max.y ?? 0.8, 0.35);
-  return bush;
 }
 
 function grassTuft(rng: Rng): BufferGeometry {

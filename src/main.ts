@@ -43,6 +43,7 @@ import { RESPAWN_FADE_TICKS } from './sim/sim';
 import { buildDressing } from './view/kit/dressing';
 import { breezeTime } from './view/kit/flora';
 import { buildGround } from './view/kit/ground';
+import { groundShade } from './view/kit/shade';
 import { setKitTextures } from './view/kit/shared';
 import { followGodRays, makeGodRays, Particles, setGodRayStrength } from './view/particles';
 import { moodAt } from './view/mood';
@@ -170,7 +171,7 @@ async function boot(): Promise<void> {
   const base = import.meta.env.BASE_URL;
   const loader = new TextureLoader();
   const tex = (path: string) => loader.loadAsync(`${base}${path}`);
-  const [gltf, bark, moss, dirt, litter, stone, cap, woodEnd, sky, far, mid, near] =
+  const [gltf, bark, moss, dirt, litter, stone, cap, woodEnd, oak, valleys, heights] =
     await Promise.all([
       new GLTFLoader().loadAsync(`${base}models/hazel.glb`),
       tex('textures/bark.jpg'),
@@ -180,10 +181,9 @@ async function boot(): Promise<void> {
       tex('textures/stone.jpg'),
       tex('textures/mushroom_cap.jpg'),
       tex('textures/wood_end.jpg'),
-      tex('backdrops/sky.jpg'),
-      tex('backdrops/far.png'),
-      tex('backdrops/mid.png'),
-      tex('backdrops/near.png'),
+      tex('textures/oak.webp'),
+      tex('backdrops/valleys.jpg'),
+      tex('backdrops/heights.jpg'),
     ]);
   setKitTextures({
     bark,
@@ -193,22 +193,25 @@ async function boot(): Promise<void> {
     stone,
     mushroom_cap: cap,
     wood_end: woodEnd,
+    oak,
   });
   const inMood = (mood: string) => (x: number) =>
     level.sections.some((sec) => sec.mood === mood && x >= sec.fromX && x < sec.toX);
   const ground = buildGround(
     level.colliders,
     { dirt, moss, bark, leaf_litter: litter, stone },
-    { barkAt: inMood('canopy') },
+    { barkAt: (x) => x < level.bounds.minX || x > level.bounds.maxX || inMood('canopy')(x) },
   );
   scene.add(ground);
+  const { shade, feet } = groundShade(level.dressing);
+  scene.add(shade, feet);
   const water: unknown = ground.userData.water;
   if (water instanceof MeshStandardMaterial) {
     water.envMap = forestEnvironment(renderer);
     water.envMapIntensity = 0.8;
   }
-  scene.add(buildDressing(level.dressing, new Rng(1)));
-  const backdrops = new Backdrops({ sky, far, mid, near });
+  scene.add(buildDressing(level.dressing, new Rng(1), level.sections));
+  const backdrops = new Backdrops({ valleys, heights }, level.sections);
   scene.add(backdrops.root);
   const particles = [
     new Particles('leaves', Math.round(90 * quality.particleMul), 3),
@@ -401,6 +404,8 @@ async function boot(): Promise<void> {
           MathUtils.clamp(Math.abs(p.body.vx) / TUNING.runSpeed, 0.45, 1.0),
         );
       hazel.setPose(x, y, p.facing);
+      feet.visible = p.body.grounded;
+      feet.position.set(x, y + 0.039, 0);
       // The lock clamps the view, not the floor: leave the usual framing below the ground.
       const a = sim.arenaLocked;
       sideCam.lock(a ? { ...a, minY: a.minY - CAMERA_FLOOR_MARGIN, maxY: a.maxY + 6 } : null);
@@ -428,7 +433,7 @@ async function boot(): Promise<void> {
         scene.fog.color.setHex(mood.fog);
         // Pulling back for a boss fight should not haze the play lane.
         scene.fog.near = sideCam.distance;
-        scene.fog.far = sideCam.distance + 0.4 / mood.fogDensity;
+        scene.fog.far = sideCam.distance + 0.56 / mood.fogDensity;
       }
       if (scene.background instanceof Color) scene.background.setHex(mood.fog);
       // Presets without bossAo trade ambient occlusion for frame time in the busiest fight.

@@ -1,62 +1,32 @@
 import {
   CatmullRomCurve3,
   Color,
-  DoubleSide,
   Group,
   IcosahedronGeometry,
   InstancedMesh,
   LatheGeometry,
-  Matrix4,
   Mesh,
-  MeshStandardMaterial,
-  Quaternion,
-  ShapeGeometry,
-  Shape,
   TubeGeometry,
   Vector2,
   Vector3,
   type BufferGeometry,
-  type Object3D,
+  Object3D,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Rng } from '../../sim/rng';
-import { applyStylized } from '../materials';
+import { oakMaterial, oakSpray } from './foliage';
 import { heightShade, kitMaterial, makeNoise2, mergeParts, paint, smooth } from './shared';
 
 const TRUNK_SEGMENTS = 28;
-const LEAF_CARDS = 210;
 
 export interface TreeOptions {
   height: number;
   trunkRadius: number;
   /** Horizontal drift of the top, in units per unit of height². */
   lean: number;
+  autumn?: boolean;
 }
 
-let leafMaterial: MeshStandardMaterial | null = null;
-function leafCardMaterial(): MeshStandardMaterial {
-  if (leafMaterial) return leafMaterial;
-  leafMaterial = new MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.7,
-    side: DoubleSide,
-  });
-  applyStylized(leafMaterial, { rimStrength: 0.1, wrap: 0.6 });
-  return leafMaterial;
-}
-
-let leafGeometry: BufferGeometry | null = null;
-function leafCard(): BufferGeometry {
-  if (leafGeometry) return leafGeometry;
-  const s = new Shape();
-  s.moveTo(0, 0);
-  s.quadraticCurveTo(0.09, 0.1, 0, 0.26);
-  s.quadraticCurveTo(-0.09, 0.1, 0, 0);
-  leafGeometry = new ShapeGeometry(s, 3);
-  return leafGeometry;
-}
-
-/** A chunky storybook tree: flared, bulging trunk with roots, branches and blobby canopy. */
 export function makeTree(rng: Rng, o: TreeOptions): Object3D {
   const root = new Group();
   root.userData.kind = 'tree';
@@ -164,7 +134,7 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
     );
   }
   const greens = ['#6eac36', '#a1bd39', '#80bc3e', '#389763'];
-  const base = new Color(greens[rng.int(0, greens.length)]);
+  const base = new Color(o.autumn ? '#ab522a' : greens[rng.int(0, greens.length)]);
   const radii: number[] = [];
   const blobs = blobCenters.map((c) => {
     const r = canopyR * rng.range(0.55, 0.85);
@@ -206,27 +176,33 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
   canopy.receiveShadow = true;
   root.add(canopy);
 
-  // Leaf cards scattered over the canopy surface, facing outward.
-  const leaves = new InstancedMesh(leafCard(), leafCardMaterial(), LEAF_CARDS);
-  const m = new Matrix4();
-  const q = new Quaternion();
-  const up = new Vector3(0, 1, 0);
+  // Face the lane while wrapping the sprays around the volume of each bough.
+  const count = blobCenters.length * 10;
+  const leaves = new InstancedMesh(oakSpray, oakMaterial(), count);
+  const pose = new Object3D();
   const tint = new Color();
-  for (let i = 0; i < LEAF_CARDS; i++) {
-    const index = rng.int(0, blobCenters.length);
-    const c = blobCenters[index] ?? crown;
-    const dir = new Vector3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)).normalize();
-    const p = c.clone().addScaledVector(dir, (radii[index] ?? canopyR) * 0.9);
-    q.setFromUnitVectors(up, dir);
-    const s = rng.range(1.1, 2.1) * (o.height / 9);
-    m.compose(p, q, new Vector3(1.65 * s, s, s));
-    leaves.setMatrixAt(i, m);
-    leaves.setColorAt(
-      i,
-      tint.copy(base).offsetHSL(rng.range(-0.03, 0.05), 0.05, rng.range(-0.05, 0.12)),
-    );
+  const yaw = rng.range(-Math.PI, Math.PI);
+  root.rotation.y = yaw;
+  const up = new Vector3(0, 1, 0);
+  for (let i = 0; i < count; i++) {
+    const index = Math.floor(i / 10);
+    const r = radii[index] ?? canopyR;
+    const a = ((i % 10) * Math.PI) / 5;
+    const reach = i % 2 === 0 ? 0.82 : 0.42;
+    const center = blobCenters[index] ?? crown;
+    pose.position.copy(center).applyAxisAngle(up, yaw);
+    pose.position.x += r * reach * Math.cos(a);
+    pose.position.y += r * reach * Math.sin(a) * 0.88;
+    pose.position.z += r * (1.25 - reach * 0.42);
+    pose.position.applyAxisAngle(up, -yaw);
+    pose.rotation.set(-0.2, -yaw + rng.range(-0.28, 0.28), rng.range(-0.7, 0.7), 'YXZ');
+    const size = r * rng.range(0.98, 1.42);
+    pose.scale.set(size, size * 0.86, 1);
+    pose.updateMatrix();
+    leaves.setMatrixAt(i, pose.matrix);
+    tint.set(o.autumn ? '#ff7736' : '#b1e3c8').multiplyScalar(0.82 + 0.36 * Math.sin(a));
+    leaves.setColorAt(i, tint);
   }
-  leaves.castShadow = false;
   leaves.receiveShadow = true;
   root.add(leaves);
   return root;

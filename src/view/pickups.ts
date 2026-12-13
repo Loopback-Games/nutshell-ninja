@@ -65,7 +65,7 @@ class PickupModels {
     roughness: 0.3,
   });
 
-  private halo(size: number, color: string): Sprite {
+  halo(size: number, color: string): Sprite {
     const s = new Sprite(
       new SpriteMaterial({
         map: this.glow,
@@ -155,7 +155,7 @@ class PickupModels {
 }
 
 /** A wooden post with a lantern that glows (no light: bloom sells it) once it is active. */
-function makeCheckpoint(): { root: Group; lantern: MeshStandardMaterial } {
+function makeCheckpoint(glow: Sprite) {
   const root = new Group();
   const wood = new MeshStandardMaterial({ color: '#8a5a34', roughness: 0.8 });
   const post = new Mesh(new CylinderGeometry(0.07, 0.09, 1.3, 8), wood);
@@ -168,17 +168,37 @@ function makeCheckpoint(): { root: Group; lantern: MeshStandardMaterial } {
     roughness: 0.3,
     emissive: '#000000',
   });
-  const bulb = new Mesh(new SphereGeometry(0.1, 14, 10), lantern);
+  const pendant = new Group();
+  pendant.position.set(0.3, 1.2, 0);
+  const brass = new MeshStandardMaterial({ color: '#d0974e', roughness: 0.4, metalness: 0.28 });
+  const bulb = new Mesh(new SphereGeometry(0.13, 16, 12), lantern);
   bulb.scale.set(1, 1.25, 1);
-  bulb.position.set(0.3, 1.05, 0);
-  const cap = new Mesh(new CylinderGeometry(0.02, 0.09, 0.07, 8), wood);
-  cap.position.set(0.3, 1.18, 0);
-  root.add(post, arm, bulb, cap);
+  bulb.position.y = -0.24;
+  const cap = new Mesh(new CylinderGeometry(0.035, 0.17, 0.12, 8), wood);
+  cap.position.y = -0.11;
+  const base = new Mesh(new CylinderGeometry(0.09, 0.072, 0.048, 8), brass);
+  base.position.y = -0.4;
+  const tassel = new Mesh(
+    new CylinderGeometry(0.014, 0.055, 0.15, 8),
+    new MeshStandardMaterial({ color: '#b13229' }),
+  );
+  tassel.position.y = -0.49;
+  const ring = new Mesh(new TorusGeometry(0.041, 0.011, 6, 14), brass);
+  ring.position.y = -0.028;
+  pendant.add(ring, cap, bulb, base, tassel);
+  for (const y of [0.12, 0.19, 1.15, 1.23]) {
+    const binding = new Mesh(new CylinderGeometry(0.095, 0.095, 0.048, 12), brass);
+    binding.position.y = y;
+    root.add(binding);
+  }
+  root.add(post, arm, pendant);
   stylizeTree(root, { rimStrength: 0.25 });
   root.traverse((o) => {
     if (o instanceof Mesh) o.castShadow = true;
   });
-  return { root, lantern };
+  glow.position.set(0, -0.24, 0.12);
+  pendant.add(glow);
+  return { root, lantern, pendant, glow };
 }
 
 /** Level pickups (bobbing, spinning, hidden once taken) and checkpoint lanterns. */
@@ -198,7 +218,7 @@ export class PickupsView {
       this.items.push(obj);
     }
     for (const c of sim.level.checkpoints) {
-      const post = makeCheckpoint();
+      const post = makeCheckpoint(this.models.halo(1.15, '#ffdf96'));
       post.root.position.set(c.x, c.y, -0.6);
       parent.add(post.root);
       this.posts.set(c.id, post);
@@ -219,6 +239,9 @@ export class PickupsView {
     for (const [id, post] of this.posts) {
       const on = sim.checkpoint.id === id;
       const flicker = on ? 1 + Math.sin(this.time * 11) * 0.06 : 0;
+      post.pendant.rotation.z = 0.09 * Math.sin(this.time * 2.2 + post.root.position.x);
+      post.glow.visible = on;
+      post.glow.material.opacity = 0.58 * flicker;
       post.lantern.emissive.set(on ? '#ffb347' : '#000000');
       post.lantern.emissiveIntensity = on ? 2.2 * flicker : 0;
     }

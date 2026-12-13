@@ -1,6 +1,6 @@
 # Art provenance
 
-Every image here was generated on 2026-12-12 with the Codex CLI's built-in image generation tool
+The original sky, forest layers, tiling textures, and title were generated on 2026-12-12 with the Codex CLI's built-in image generation tool
 through `tools/codex-image.sh`, which wraps each prompt as:
 
 > Use your image generation tool to create {prompt} Only generate the image; do not write or edit any files.
@@ -31,3 +31,17 @@ The project owner modeled the badger boss in the Tripo studio, so no badger conc
 | `backdrops/mid.png`         | a side-on painted background layer for a 3D animated-film-style forest side-scroller, a middle-distance band of soft rounded deciduous tree canopies and slender trunks in muted sage green and warm brown, occupying the bottom 70 percent, all sky and gaps are a perfectly flat solid pure magenta (#FF00FF) chroma-key background with no gradient, warm late-morning light from the left, atmospheric perspective, no characters, no text, horizontally seamless: the left and right edges must continue into each other so the image tiles side by side. Wide landscape format.                     |
 | `backdrops/near.png`        | a side-on painted background layer for a 3D animated-film-style forest side-scroller, close foreground forest silhouettes: large rounded fern fronds, bushes and the bases of thick tree trunks in deep shaded greens and browns along the bottom 35 percent only, everything else is a perfectly flat solid pure magenta (#FF00FF) chroma-key background with no gradient, warm late-morning light from the left, atmospheric perspective, no characters, no text, horizontally seamless: the left and right edges must continue into each other so the image tiles side by side. Wide landscape format. |
 | `ui/title.png`              | a wide cinematic key-art painting for an animated-film-style forest adventure game: a sunlit ancient oak forest vista with golden light shafts through the canopy, mossy roots and a winding path, floating pollen, rich saturated warm greens and golds; keep the left third of the image calm and uncluttered (soft dappled foliage) so a title can sit there, no characters, no animals, no text, no logos. Wide landscape format.                                                                                                                                                                     |
+
+## Whispering Oaks vistas and foliage
+
+Created with the built-in image generation tool on December 12, 2026.
+The prompts below summarize the art direction. Each panorama atlas has three
+full-width rows with no gutters. The game crops inside each row and scrolls the view
+with the camera. ImageMagick encoded the atlases as JPEG at quality 94 without
+resizing and the transparent oak spray as 512 × 512 WebP at quality 93.
+
+| Source                  | Art direction, from top to bottom                                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backdrops/valleys.png` | An acorn village among spring oaks, a mill beside turquoise waterfalls, and a lantern-lit hollow in a thorny clearing at sunset.                                |
+| `backdrops/heights.png` | A blue cavern beneath roots with luminous mushrooms, lookout towers linked by bridges above the clouds, and an autumn hillside pagoda surrounded by red maples. |
+| `textures/oak.png`      | An isolated cluster of overlapping oak leaves, with yellow-green translucent edges and teal shadows.                                                            |

@@ -20,6 +20,7 @@ import {
   makeGlowMushroom,
   type FloraKind,
 } from './flora';
+
 import { makeLog } from './log';
 import { rockGeometry } from './rock';
 import { kitMaterial } from './shared';
@@ -37,9 +38,15 @@ function isFlora(kind: string): kind is FloraKind {
  * Scenery from level data. Small repeated kinds (flora, rocks) become one InstancedMesh per kind
  * with per-instance rotation, scale and tint; trees, logs and big mushrooms are built one by one.
  */
-export function buildDressing(items: LevelDef['dressing'], rng: Rng): Object3D {
+export function buildDressing(
+  items: LevelDef['dressing'],
+  rng: Rng,
+  sections: LevelDef['sections'] = [],
+): Object3D {
   const root = new Group();
   root.name = 'dressing';
+  const autumn = (x: number) =>
+    sections.some((s) => s.mood === 'gauntlet' && x >= s.fromX && x < s.toX);
   const groups = new Map<string, DressingItem[]>();
   for (const it of items) {
     const list = groups.get(it.kind) ?? [];
@@ -64,7 +71,7 @@ export function buildDressing(items: LevelDef['dressing'], rng: Rng): Object3D {
           items.push(item);
           strips.set(strip, items);
         }
-        for (const strip of strips.values()) root.add(instanced(kind, geo, mat, strip));
+        for (const strip of strips.values()) root.add(instanced(kind, geo, mat, strip, autumn));
       } else root.add(instanced(kind, geo, mat, list));
       continue;
     }
@@ -76,6 +83,7 @@ export function buildDressing(items: LevelDef['dressing'], rng: Rng): Object3D {
           height: 9 * it.scale,
           trunkRadius: 0.55 * it.scale,
           lean: r.range(-0.27, 0.27),
+          autumn: autumn(it.x),
         });
       } else if (kind === 'log') {
         const radius = 0.32 * it.scale;
@@ -94,7 +102,7 @@ export function buildDressing(items: LevelDef['dressing'], rng: Rng): Object3D {
         continue;
       }
       obj.position.set(it.x, it.y, it.z);
-      obj.rotation.y = kind === 'tree' ? r.range(0, Math.PI * 2) : r.range(-0.4, 0.4);
+      if (kind !== 'tree') obj.rotation.y = r.range(-0.4, 0.4);
       obj.userData.kind = kind;
       root.add(obj);
     }
@@ -107,6 +115,7 @@ function instanced(
   geo: BufferGeometry,
   mat: Material,
   list: DressingItem[],
+  autumn?: (x: number) => boolean,
 ): InstancedMesh {
   const mesh = new InstancedMesh(geo, mat, list.length);
   mesh.name = kind;
@@ -118,6 +127,18 @@ function instanced(
   list.forEach((it, i) => {
     const r = new Rng(it.seed);
     const s = it.scale * r.range(0.85, 1.15);
+    if (kind === 'bush') {
+      q.setFromEuler(e.set(-0.2, r.range(-0.44, 0.44), r.range(-0.19, 0.19)));
+      m.compose(
+        new Vector3(it.x, it.y - 0.14 * s, it.z),
+        q,
+        new Vector3(1.38 * s, 0.96 * s, s),
+      );
+      mesh.setMatrixAt(i, m);
+      c.set(autumn?.(it.x) ? '#ff7c54' : '#89c4ba').multiplyScalar(r.range(0.55, 1.15));
+      mesh.setColorAt(i, c);
+      return;
+    }
     q.setFromEuler(e.set(0, r.range(0, Math.PI * 2), 0));
     m.compose(new Vector3(it.x, it.y, it.z), q, new Vector3(s, s, s));
     mesh.setMatrixAt(i, m);

@@ -38,12 +38,12 @@ export const MOODS: Record<SectionMood, Mood> = {
   },
   // Dim and close under the roots; fireflies and glowing mushrooms carry the light.
   roots: {
-    fog: 0x46544a,
+    fog: 0x234583,
     fogDensity: 0.028,
-    hemiSky: 0x7a98a2,
-    hemiGround: 0x3a2c22,
-    hemiIntensity: 0.6,
-    keyColor: 0xffc890,
+    hemiSky: 0x73bcff,
+    hemiGround: 0x504479,
+    hemiIntensity: 0.98,
+    keyColor: 0x98deff,
     keyIntensity: 1.2,
     rimIntensity: 1.0,
     rays: 0.25,
@@ -86,7 +86,7 @@ export const MOODS: Record<SectionMood, Mood> = {
   },
   // Late afternoon: warmer, denser, busier.
   gauntlet: {
-    fog: 0xd8cfb0,
+    fog: 0xd4a692,
     fogDensity: 0.014,
     hemiSky: 0x9cb8e8,
     hemiGround: 0x5a4430,
@@ -102,7 +102,7 @@ export const MOODS: Record<SectionMood, Mood> = {
   },
   // A dusky bramble clearing with a hard rim.
   boss: {
-    fog: 0xc9a98e,
+    fog: 0x865d84,
     fogDensity: 0.016,
     hemiSky: 0x8d9ad0,
     hemiGround: 0x4a2e2a,

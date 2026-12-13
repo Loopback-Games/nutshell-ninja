@@ -31,6 +31,7 @@ import { bankHeight, BANK_Z, floorUnder, isOverhang } from '../../levels/scatter
 import { Rng } from '../../sim/rng';
 import { applyStylized } from '../materials';
 import { taperedTube } from './tree';
+import { makeFringe } from './fringe';
 import { makeLog } from './log';
 import { kitMaterial, worldUV } from './shared';
 
@@ -248,8 +249,8 @@ function trunk(
 const OVERHANG_BACK_Z = -7;
 
 /**
- * A tunnel ceiling: a shallow slab of earth over the lane, a wall of packed earth behind the
- * tunnel down to its floor, and roots hanging from its underside.
+ * A tunnel ceiling: a shallow slab of earth over the lane, a low shelf along the back of the
+ * tunnel, and roots hanging from its underside.
  */
 function overhang(
   c: Extract<Collider, { kind: 'solid' }>,
@@ -276,7 +277,7 @@ function overhang(
     lip.translate(cx, maxY + LIP_RISE - LIP / 2, zMid);
     g.add(shaded(lip, grass, 0.5));
   }
-  const wallH = minY - floor + 0.2;
+  const wallH = Math.min(0.42, minY - floor + 0.2);
   const wall = new RoundedBoxGeometry(w, wallH, 1, 2, 0.2);
   wall.translate(cx, floor - 0.1 + wallH / 2, OVERHANG_BACK_Z + 0.5);
   soilGradient(wall, minY);
@@ -285,6 +286,26 @@ function overhang(
   const maxLen = Math.min(0.9, (minY - floor) * 0.3);
   const n = Math.round(w * 2.2);
   const roots: BufferGeometry[] = [];
+  // Leave windows onto the illuminated caverns between the supporting roots.
+  if (!buried) {
+    for (let x = minX + 0.4; x < maxX; x += rng.range(4, 7)) {
+      for (const side of [-1, 1]) {
+        const z = OVERHANG_BACK_Z + 1;
+        roots.push(
+          taperedTube(
+            new CatmullRomCurve3([
+              new Vector3(x, floor - 0.2, z),
+              new Vector3(x + side * 0.3, floor + 0.68, z + 0.4),
+              new Vector3(x + side * 0.72, minY - 0.64, z),
+              new Vector3(x + side * 2.3, minY + 0.45, z + 0.45),
+            ]),
+            rng.range(0.48, 0.82),
+            14,
+          ),
+        );
+      }
+    }
+  }
   for (let i = 0; i < n; i++) {
     const len = rng.range(0.35, 1) * maxLen;
     const x = rng.range(minX + 0.2, maxX - 0.2);
@@ -347,16 +368,17 @@ export function buildGround(
 ): Object3D {
   const root = new Group();
   root.name = 'ground';
-  const soil = material(textures.dirt, '#936f63', 0.9, true, 0);
+  const fringe = makeFringe();
+  const soil = material(textures.dirt, '#66828b', 0.9, true, 0);
   // Tunnel earth is seen from below at grazing angles, where a rim would glow; it gets none.
-  const earth = material(textures.dirt, '#6e5244', 0.95, true, 0);
+  const earth = material(textures.dirt, '#446397', 0.95, true, 0);
   const grass = sunlitMoss(textures.moss);
   const litter = material(textures.leaf_litter, '#f2e2c8', 0.95);
   const cliff = material(textures.stone, '#b8a896', 0.85);
   const bark = material(textures.bark, '#c9a68a', 0.9);
   const ripples = rippleNormals();
   const water = new MeshPhysicalMaterial({
-    color: '#3f9bbf',
+    color: '#1f9eab',
     specularIntensity: 0.45,
     roughness: 0.34,
     metalness: 0,
@@ -365,11 +387,37 @@ export function buildGround(
   });
   if (ripples) {
     water.normalMap = ripples;
-    water.normalScale.set(0.35, 0.35);
+    water.normalScale.set(0.62, 0.62);
+    // The normal map scrolls downstream. Use its UVs for narrow ribbons of
+    // reflected sky and keep the foam anchored to the far bank.
+    water.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        `
+        #include <emissivemap_fragment>
+        vec2 flow = vNormalMapUv;
+        float wave = sin(flow.x*19.0+flow.y*16.0)+sin(flow.x*41.0-flow.y*55.0)
+          +0.72*sin(flow.x*53.0+flow.y*97.0);
+        float glint = smoothstep(1.98,2.66,wave);
+        float foam = 1.0-smoothstep(0.0,0.23,abs(vBankDistance+wave*0.024));
+        totalEmissiveRadiance += vec3(0.62,1.12,1.26)*(glint+foam*0.65);
+      `,
+      );
+      shader.vertexShader =
+        'varying float vBankDistance;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `
+        #include <begin_vertex>
+        vBankDistance = position.z - (${BANK_Z.toFixed(1)});
+      `,
+        );
+      shader.fragmentShader = 'varying float vBankDistance;\n' + shader.fragmentShader;
+    };
   }
   root.userData.water = water;
   const deep = new MeshStandardMaterial({
-    color: '#1f5f7e',
+    color: '#11677a',
     roughness: 0.3,
     transparent: true,
     opacity: 0.92,
@@ -427,6 +475,7 @@ export function buildGround(
       if (!isWall) {
         soilGradient(block, maxY);
         g.add(dressBank(minX, maxX, maxY, h, new Rng(minX * 731 + maxY * 61)));
+        if (w >= 6 && h >= 3) g.add(fringe(minX + 0.5, maxX - 0.5, maxY));
       }
       g.add(shaded(block, isWall ? cliff : soil, 0.3));
       const lip = new RoundedBoxGeometry(w + 0.12, LIP, depth + 0.12, 2, 0.09);
@@ -436,7 +485,7 @@ export function buildGround(
     } else if (c.kind === 'oneway') {
       const { minX, maxX, maxY } = c.box;
       const r = 0.2;
-      const log = makeLog(rng, maxX - minX + 0.3, r);
+      const log = makeLog(rng, maxX - minX + 0.3, r, true);
       log.position.set((minX + maxX) / 2, maxY - r, 0);
       g.add(log);
       g.userData.top = maxY;
