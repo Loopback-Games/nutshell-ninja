@@ -134,10 +134,36 @@ describe('Ui', () => {
       'Restarts 1',
       'Shuriken 23 thrown · 14 hit',
       'Puffball 1 dropped',
-      'Nunchaku —',
     ]) {
       expect(rows).toContain(row);
     }
+  });
+
+  it('a weapon never found shows a dash and reads as not found', () => {
+    const { ui } = setup();
+    ui.showResults('test', 'Test', {
+      ...RESULTS,
+      stats: { ...RESULTS.stats, hasNunchaku: false, melee: { katana: 88, nunchaku: 0 } },
+    });
+    const dt = [...document.querySelectorAll('[data-screen="results"] dt')].find(
+      (d) => d.textContent === 'Nunchaku',
+    );
+    const dd = dt?.nextElementSibling;
+    if (!dd) throw new Error('no nunchaku row');
+    const hidden = (n: Node) =>
+      n instanceof Element && n.getAttribute('aria-hidden') === 'true';
+    const spoken = [...dd.childNodes]
+      .filter((n) => !hidden(n))
+      .map((n) => n.textContent)
+      .join('')
+      .trim();
+    const shown = [...dd.childNodes]
+      .filter((n) => hidden(n) || !(n instanceof Element && n.classList.contains('nn-sr')))
+      .map((n) => n.textContent)
+      .join('')
+      .trim();
+    expect(spoken).toBe('not found');
+    expect(shown).toBe('—');
   });
 
   it('results fit at 1280×720', async () => {

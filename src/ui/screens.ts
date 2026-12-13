@@ -178,14 +178,29 @@ export function formatTime(ticks: number): string {
   return `${m}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
 
+/** A dash on screen that a screen reader reads as "not found". */
+function notFound(): Node[] {
+  const dash = el('span', '', '—');
+  dash.setAttribute('aria-hidden', 'true');
+  return [dash, el('span', 'nn-sr', 'not found')];
+}
+
 /** One labeled group of the results screen: a heading over its rows. */
-function statGroup(id: string, title: string, rows: Array<[string, string]>): HTMLElement {
+function statGroup(
+  id: string,
+  title: string,
+  rows: Array<[string, string | Node[]]>,
+): HTMLElement {
   const group = el('section', `nn-group nn-group-${id}`);
   const heading = el('h3', 'nn-outline', title);
   heading.id = `nn-results-${id}`;
   group.setAttribute('aria-labelledby', heading.id);
   const list = el('dl', 'nn-stats nn-outline');
-  for (const [k, v] of rows) list.append(el('dt', '', k), el('dd', '', v));
+  for (const [k, v] of rows) {
+    const dd = typeof v === 'string' ? el('dd', '', v) : el('dd');
+    if (typeof v !== 'string') dd.append(...v);
+    list.append(el('dt', '', k), dd);
+  }
   group.append(heading, list);
   return group;
 }
@@ -230,8 +245,8 @@ export function buildResults(
       ['Pinecone', throws(st.thrown.pinecone, st.hits.pinecone)],
       ['Puffball', `${st.thrown.puffball} dropped`],
       ['Katana', hits(st.melee.katana)],
-      // A weapon she never had shows a dash, not a zero.
-      ['Nunchaku', st.hasNunchaku ? hits(st.melee.nunchaku) : '—'],
+      // A weapon she never had shows a dash, not a zero, and says so to a screen reader.
+      ['Nunchaku', st.hasNunchaku ? hits(st.melee.nunchaku) : notFound()],
     ]),
   );
   const items = [action('Replay Level', hooks.replay), action('Title', hooks.title)];
