@@ -103,6 +103,7 @@ export const EVENT_SFX: Readonly<Record<string, SfxName>> = {
   clawTell: 'uiSelect',
   bossDefeated: 'fanfare',
   swap: 'uiMove',
+  cycle: 'uiMove',
   empty: 'uiMove',
 };
 

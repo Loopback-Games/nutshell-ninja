@@ -1,7 +1,7 @@
 import { AnimationClip, PerspectiveCamera, Vector3, VectorKeyframeTrack } from 'three';
 import { describe, expect, it } from 'vitest';
 import { stripRootMotion } from '../src/view/character';
-import { animForPlayer } from '../src/view/anim-select';
+import { animForPlayer, spinFor } from '../src/view/anim-select';
 import { SideCamera } from '../src/view/camera';
 import { MOVES } from '../src/sim/moves';
 import { Player } from '../src/sim/player';
@@ -110,6 +110,25 @@ function ndc(cam: PerspectiveCamera, x: number, y: number): Vector3 {
   cam.updateMatrixWorld();
   return new Vector3(x, y, 0).project(cam);
 }
+
+describe('spinFor', () => {
+  it('turns her once around through the roundhouse, and not otherwise', () => {
+    const p = new Player(0, 0);
+    expect(spinFor(p)).toBe(0);
+    p.state = 'attack';
+    p.move = MOVES.katana.kick;
+    p.stateTicks = 20;
+    expect(spinFor(p)).toBe(0);
+    p.move = MOVES.katana.roundhouse;
+    p.stateTicks = 0;
+    expect(spinFor(p)).toBe(0);
+    // Half way round as the kick lands, then all the way.
+    p.stateTicks = 20;
+    expect(Math.abs(spinFor(p))).toBeCloseTo(Math.PI, 0);
+    p.stateTicks = 40;
+    expect(Math.abs(spinFor(p))).toBeCloseTo(2 * Math.PI);
+  });
+});
 
 describe('SideCamera', () => {
   it('survives repeated frame timestamps and resumes tracking', () => {

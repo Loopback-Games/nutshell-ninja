@@ -66,8 +66,12 @@ export interface Attack {
   unblockable?: boolean;
   /** A bomb blast: flips shelled enemies whatever side it comes from. */
   explosive?: boolean;
+  /** A low slide: gets under a shell and trips (flips) shelled enemies. */
+  trips?: boolean;
   /** Overrides the damage-based hitstun (a shuriken's short flinch). */
   hitstun?: number;
+  /** Knocks the target away from this x, whichever side it is on (a spin kick). */
+  pushFromX?: number;
 }
 
 export interface HitEvent {
@@ -126,7 +130,10 @@ export function applyKnockback(t: Hurtable, a: Attack): void {
   let ky = a.knockback.y;
   if (!airborne && !a.launches) ky = Math.min(ky, MAX_POP_WITHOUT_LAUNCH);
   if (t.juggle >= JUGGLE_LIMIT) ky = Math.min(ky, 0);
-  t.body.vx = a.knockback.x;
+  t.body.vx =
+    a.pushFromX === undefined
+      ? a.knockback.x
+      : Math.abs(a.knockback.x) * (t.body.x < a.pushFromX ? -1 : 1);
   t.body.vy = ky;
   if (ky > 0) t.body.grounded = false;
   t.hitstun = Math.max(t.hitstun, a.hitstun ?? hitstunFor(a.damage));

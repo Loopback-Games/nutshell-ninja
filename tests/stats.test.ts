@@ -22,7 +22,8 @@ function knockOut(sim: Sim, pad: Pad): void {
 describe('run stats', () => {
   it('counts throws per kind', () => {
     const { sim, pad } = setup();
-    for (const held of [['shuriken'], ['shuriken'], ['bomb'], ['down', 'bomb']] as Action[][]) {
+    const presses = [['shuriken'], ['shuriken'], ['bomb'], ['cycle'], ['cycle'], ['bomb']];
+    for (const held of presses as Action[][]) {
       pad.step(held);
       pad.run(60);
     }
@@ -44,7 +45,8 @@ describe('run stats', () => {
     const { sim, pad } = setup(
       [3, 4, 5, 6, 7, 8, 9, 10].map((x) => ({ kind: 'beetle' as const, x, y: 0 })),
     );
-    pad.step(['up', 'bomb']);
+    sim.player.selectedBomb = 'pinecone';
+    pad.step(['bomb']);
     const events = pad.run(240);
     expect(events).toContain('split');
     expect(events.filter((e) => e === 'hit').length).toBeGreaterThanOrEqual(2);

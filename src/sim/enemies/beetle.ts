@@ -44,13 +44,14 @@ export class Beetle extends Enemy {
       this.state !== 'flipped' &&
       this.state !== 'ko' &&
       fromDir === this.facing &&
-      !attack.launches
+      !attack.launches &&
+      !attack.trips
     );
   }
 
   onHit(attack: Attack, damage: number): number {
     const dealt = this.state === 'flipped' ? damage * 2 : damage;
-    if (attack.launches || attack.explosive) this.flip();
+    if (attack.launches || attack.explosive || attack.trips) this.flip();
     return dealt;
   }
 

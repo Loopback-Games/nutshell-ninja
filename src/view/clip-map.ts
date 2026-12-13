@@ -14,10 +14,13 @@ export type AnimKey =
   | 'light1'
   | 'light2'
   | 'light3'
+  | 'kick'
+  | 'roundhouse'
   | 'heavy'
   | 'launcher'
   | 'air1'
   | 'air2'
+  | 'airKick'
   | 'slam'
   | 'dash'
   | 'throw'
@@ -61,10 +64,14 @@ export const HAZEL_CLIPS: Record<AnimKey, ClipRange> = {
   light1: { clip: 'box_01', from: 0.3, to: 0.95, loop: false },
   light2: { clip: 'box_03', from: 0.4, to: 1.05, loop: false },
   light3: { clip: 'box_02', from: 2.15, to: 2.75, loop: false },
+  kick: { clip: 'front_kick_01', from: 0.35, to: 1.25, loop: false },
+  // The view turns her a full circle over this, so the second kick reads as a spin.
+  roundhouse: { clip: 'front_kick_02', from: 0.6, to: 1.3, loop: false },
   heavy: { clip: 'slash', from: 1.55, to: 2.75, loop: false },
   launcher: { clip: 'front_kick_02', from: 0.6, to: 1.3, loop: false },
   air1: { clip: 'box_01', from: 0.35, to: 0.85, loop: false, pin: 'xyz' },
-  air2: { clip: 'front_kick_01', from: 0.35, to: 1.25, loop: false, pin: 'xyz' },
+  air2: { clip: 'box_03', from: 0.4, to: 1.05, loop: false, pin: 'xyz' },
+  airKick: { clip: 'front_kick_01', from: 0.35, to: 1.25, loop: false, pin: 'xyz' },
   slam: { clip: 'chop', from: 1.7, to: 2.7, loop: false },
   dash: { clip: 'slash', from: 1.8, to: 2.6, loop: false },
   throw: { clip: 'box_03', from: 0.4, to: 1.05, loop: false },

@@ -86,7 +86,8 @@ describe('input frames', () => {
     const padActions = new Set(Object.values(PAD_BUTTONS));
     for (const a of ALL_ACTIONS) {
       expect(keyActions.has(a), `keyboard ${a}`).toBe(true);
-      if (a !== 'up') expect(padActions.has(a), `pad ${a}`).toBe(true);
+      // Up and down come from the stick; the D-pad's up and down swap weapons and cycle bombs.
+      if (a !== 'up' && a !== 'down') expect(padActions.has(a), `pad ${a}`).toBe(true);
     }
   });
 });

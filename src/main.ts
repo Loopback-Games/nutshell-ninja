@@ -26,7 +26,7 @@ import { Rng } from './sim/rng';
 import { TUNING } from './sim/tuning';
 import { Sim } from './sim/sim';
 import { AMMO_KINDS, PROJECTILE_KINDS } from './sim/throwables';
-import { animForPlayer, type PlayerCue } from './view/anim-select';
+import { animForPlayer, spinFor, type PlayerCue } from './view/anim-select';
 import { SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
 import { Backdrops } from './view/backdrops';
@@ -414,7 +414,7 @@ async function boot(): Promise<void> {
         hazel.setPlaybackRate(
           MathUtils.clamp(Math.abs(p.body.vx) / TUNING.runSpeed, 0.35, 1) * 1.75,
         );
-      hazel.setPose(x, y, p.facing);
+      hazel.setPose(x, y, p.facing, spinFor(p));
       feet.visible = p.body.grounded;
       feet.position.set(x, y + 0.039, 0);
       // The lock clamps the view, not the floor: leave the usual framing below the ground.

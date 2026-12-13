@@ -4,7 +4,18 @@ import type { Vec2 } from './level';
 
 export type Weapon = 'katana' | 'nunchaku';
 export type MoveName =
-  'light1' | 'light2' | 'light3' | 'heavy' | 'launcher' | 'air1' | 'air2' | 'slam' | 'dash';
+  | 'light1'
+  | 'light2'
+  | 'light3'
+  | 'kick'
+  | 'roundhouse'
+  | 'heavy'
+  | 'launcher'
+  | 'air1'
+  | 'air2'
+  | 'airKick'
+  | 'slam'
+  | 'dash';
 
 export interface HitWindow {
   /** Inclusive move ticks. */
@@ -24,6 +35,8 @@ export interface MoveDef {
   damage: number;
   /** Facing +X; mirrored for the attacker's facing. */
   knockback: Vec2;
+  /** Knocks targets away from her on both sides, not just ahead (a spin). */
+  pushesAway?: boolean;
   hitstopTicks: number;
   launches: boolean;
   /** Only startable in the air. */
@@ -50,7 +63,7 @@ const KATANA: Record<MoveName, MoveDef> = {
     hitstopTicks: 5,
     launches: false,
     air: false,
-    next: { light: 'light2', heavy: 'heavy' },
+    next: { light: 'light2', heavy: 'kick' },
   },
   light2: {
     name: 'light2',
@@ -63,7 +76,7 @@ const KATANA: Record<MoveName, MoveDef> = {
     hitstopTicks: 5,
     launches: false,
     air: false,
-    next: { light: 'light3', heavy: 'heavy' },
+    next: { light: 'light3', heavy: 'kick' },
   },
   light3: {
     name: 'light3',
@@ -76,7 +89,34 @@ const KATANA: Record<MoveName, MoveDef> = {
     hitstopTicks: 7,
     launches: false,
     air: false,
-    next: { heavy: 'heavy' },
+    next: { heavy: 'kick' },
+  },
+  kick: {
+    name: 'kick',
+    anim: 'kick',
+    totalTicks: 40,
+    cancelFrom: 22,
+    hits: [{ from: 11, to: 17, box: box(0.05, 1.1, 0.2, 1.0) }],
+    damage: 2,
+    knockback: { x: 3, y: 1 },
+    hitstopTicks: 6,
+    launches: false,
+    air: false,
+    next: { heavy: 'roundhouse', light: 'light1' },
+  },
+  /** A full spin: the heel sweeps behind her as well as in front. */
+  roundhouse: {
+    name: 'roundhouse',
+    anim: 'roundhouse',
+    totalTicks: 56,
+    cancelFrom: 40,
+    hits: [{ from: 16, to: 28, box: box(-0.65, 1.2, 0.2, 1.1) }],
+    damage: 4,
+    knockback: { x: 7, y: 3 },
+    pushesAway: true,
+    hitstopTicks: 8,
+    launches: false,
+    air: false,
   },
   heavy: {
     name: 'heavy',
@@ -113,7 +153,7 @@ const KATANA: Record<MoveName, MoveDef> = {
     hitstopTicks: 5,
     launches: false,
     air: true,
-    next: { light: 'air2', heavy: 'slam' },
+    next: { light: 'air2', heavy: 'airKick' },
   },
   air2: {
     name: 'air2',
@@ -126,7 +166,20 @@ const KATANA: Record<MoveName, MoveDef> = {
     hitstopTicks: 5,
     launches: false,
     air: true,
-    next: { light: 'air1', heavy: 'slam' },
+    next: { light: 'air1', heavy: 'airKick' },
+  },
+  airKick: {
+    name: 'airKick',
+    anim: 'airKick',
+    totalTicks: 30,
+    cancelFrom: 30,
+    hits: [{ from: 8, to: 15, box: box(-0.1, 1.05, -0.3, 0.9) }],
+    damage: 2,
+    knockback: { x: 2.5, y: 5 },
+    hitstopTicks: 5,
+    launches: false,
+    air: true,
+    next: { light: 'air1' },
   },
   slam: {
     name: 'slam',
@@ -174,10 +227,13 @@ const mapMoves = (f: (m: MoveDef) => MoveDef): Record<MoveName, MoveDef> => ({
   light1: f(KATANA.light1),
   light2: f(KATANA.light2),
   light3: f(KATANA.light3),
+  kick: f(KATANA.kick),
+  roundhouse: f(KATANA.roundhouse),
   heavy: f(KATANA.heavy),
   launcher: f(KATANA.launcher),
   air1: f(KATANA.air1),
   air2: f(KATANA.air2),
+  airKick: f(KATANA.airKick),
   slam: f(KATANA.slam),
   dash: f(KATANA.dash),
 });

@@ -56,6 +56,7 @@ export class CharacterView<K extends string = AnimKey> {
   private readonly towardCamera: number;
   private yaw = Math.PI / 2;
   private targetYaw = Math.PI / 2;
+  private spin = 0;
   private squashY = 1;
   private readonly tail: TailSpring | null;
   private readonly lastPos = new Vector3();
@@ -143,7 +144,9 @@ export class CharacterView<K extends string = AnimKey> {
     if (action) action.timeScale = rate;
   }
 
-  setPose(x: number, y: number, facing: 1 | -1): void {
+  /** `spin` is extra yaw on top of the facing, applied as given (not damped), e.g. a roundhouse. */
+  setPose(x: number, y: number, facing: 1 | -1, spin = 0): void {
+    this.spin = spin;
     this.root.position.set(x, y, 0);
     const side = Math.PI / 2 - this.towardCamera;
     this.targetYaw = facing > 0 ? side : -side;
@@ -163,7 +166,7 @@ export class CharacterView<K extends string = AnimKey> {
     this.blend(dt);
     this.mixer.update(dt);
     this.yaw = MathUtils.damp(this.yaw, this.targetYaw, TURN_RATE, dt);
-    this.root.rotation.y = this.yaw;
+    this.root.rotation.y = this.yaw + this.spin;
     this.squashY = MathUtils.damp(this.squashY, 1, 25, dt);
     const xz = 1 / Math.sqrt(this.squashY);
     this.root.scale.set(xz, this.squashY, xz);
