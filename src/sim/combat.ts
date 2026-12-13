@@ -23,7 +23,7 @@ export interface Hurtable {
   juggle: number;
   hitstun: number;
   /** True when a shell or guard on that side (+1: attack from the right) absorbs the hit. */
-  shield?: (fromDir: 1 | -1) => boolean;
+  shield?: (fromDir: 1 | -1, attack: Attack) => boolean;
   /** The player's parry and block. */
   defend?: (attack: Attack, fromDir: 1 | -1) => Defense;
 }
@@ -33,8 +33,12 @@ export interface Actor extends Hurtable {
   readonly team: 'enemy';
   /** Ticks left in a parry stun; an actor attacks nothing while stunned. */
   stunned: number;
+  /** Set once the actor should leave the sim (after its KO plays out). */
+  removed?: boolean;
   update(sim: Sim): void;
   attacks(sim: Sim): Attack[];
+  /** Reacts to a landed hit and returns the damage it actually takes. */
+  onHit?(attack: Attack, damage: number): number;
 }
 
 export interface Attack {
@@ -82,7 +86,7 @@ export function resolveHits(
       const defense = t.defend?.(a, fromDir) ?? null;
       const parried = defense === 'parry';
       const blocked = defense === 'block';
-      const shielded = !parried && !blocked && (t.shield?.(fromDir) ?? false);
+      const shielded = !parried && !blocked && (t.shield?.(fromDir, a) ?? false);
       const damage = parried || shielded ? 0 : blocked ? Math.ceil(a.damage / 2) : a.damage;
       out.push({
         attackerId: a.ownerId,

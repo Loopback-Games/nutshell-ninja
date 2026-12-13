@@ -24,7 +24,11 @@ export const sandbox: LevelDef = {
   ],
   checkpoints: [],
   pickups: [],
-  enemies: [],
+  enemies: [
+    { kind: 'beetle', x: 5, y: 0 },
+    { kind: 'beetle', x: 39, y: T30 },
+    { kind: 'beetle', x: 56, y: T30 },
+  ],
   triggers: [],
   route: [],
   sections: [{ id: 'all', fromX: -10, toX: 62, mood: 'meadow' }],

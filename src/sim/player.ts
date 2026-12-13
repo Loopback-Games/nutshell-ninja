@@ -186,6 +186,15 @@ export class Player {
     return 'hurt';
   }
 
+  /** Bounces off something (a beetle's shell): cancels the move, no damage. */
+  recoil(vx: number, vy: number): void {
+    this.move = null;
+    this.body.vx = vx;
+    this.body.vy = vy;
+    if (vy > 0) this.body.grounded = false;
+    this.enter('jump');
+  }
+
   private tickTimers(input: InputFrame): void {
     const b = this.body;
     this.sinceJumpPress = has(input.pressed, 'jump')

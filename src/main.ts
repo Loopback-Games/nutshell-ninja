@@ -15,6 +15,8 @@ import { Sim } from './sim/sim';
 import { animForPlayer } from './view/anim-select';
 import { SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
+import { EnemyViews } from './view/enemies';
+import { Fx } from './view/fx';
 import { HAZEL_CLIPS } from './view/clip-map';
 import { buildGraybox } from './view/graybox';
 import { createRenderer } from './view/renderer';
@@ -58,6 +60,10 @@ async function boot(): Promise<void> {
   const hazel = new CharacterView(gltf, HAZEL_CLIPS);
   scene.add(hazel.root);
 
+  const enemies = new EnemyViews(scene);
+  const fx = new Fx(scene);
+  enemies.afterStep(sim);
+
   const input = new InputSampler(window, () => navigator.getGamepads());
   const prev = new Vector2(sim.player.body.x, sim.player.body.y);
   const curr = prev.clone();
@@ -67,9 +73,13 @@ async function boot(): Promise<void> {
       prev.copy(curr);
       sim.step(input.sample());
       curr.set(sim.player.body.x, sim.player.body.y);
+      enemies.afterStep(sim);
       for (const e of sim.drainEvents()) {
         if (e.type === 'land') hazel.squash(0.85);
         if (e.type === 'jump' || e.type === 'doubleJump') hazel.squash(1.1);
+        if (e.type === 'hit' && typeof e.data?.target === 'number')
+          enemies.flash(e.data.target);
+        fx.spawn(e);
       }
     },
     (alpha) => {
@@ -80,6 +90,12 @@ async function boot(): Promise<void> {
       hazel.play(anim.key, { restart: anim.restart });
       hazel.setPose(x, y, p.facing);
       sideCam.follow({ x, y }, p.facing, p.body.vy, frameDt);
+      camera.position.add(fx.shakeOffset);
+      enemies.render(
+        sim,
+        alpha,
+        sim.hitstop > 0 ? 0 : sim.slowmoTicks > 0 ? frameDt / 2 : frameDt,
+      );
       sun.position.set(x - 6, y + 12, 8);
       sun.target.position.set(x, y, 0);
     },
@@ -102,7 +118,9 @@ async function boot(): Promise<void> {
     frameDt = Math.min(0.1, (now - last) / 1000);
     last = now;
     loop.advance(frameDt);
-    hazel.update(frameDt);
+    // Impact freeze holds the pose too.
+    hazel.update(sim.hitstop > 0 ? 0 : frameDt);
+    fx.update(frameDt);
     renderer.render(scene, camera);
   });
   window.__nn = { sim };

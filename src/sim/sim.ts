@@ -1,5 +1,6 @@
 import { CollisionWorld } from './collision';
 import { applyKnockback, resolveHits, type Actor, type Attack } from './combat';
+import { spawnEnemy } from './enemies';
 import { DIFFICULTY, type Difficulty, type DifficultyParams } from './difficulty';
 import type { InputFrame } from './input';
 import type { LevelDef } from './level';
@@ -18,6 +19,8 @@ const PARRY_STUN_TICKS = 60;
 const PARRY_SLOWMO_TICKS = 60;
 const BLOCK_HITSTOP_TICKS = 4;
 const SHIELD_HITSTOP_TICKS = 3;
+/** A shell bounces the attacker back by this, away from the shell. */
+const SHELL_RECOIL = { x: 4, y: 3 };
 
 /**
  * The whole game state, advanced one fixed tick at a time from input frames. Nothing here reads
@@ -39,6 +42,7 @@ export class Sim {
   private landed = new Set<string>();
   /** Presses that arrived during frozen ticks, delivered on the next live tick. */
   private pendingPressed = 0;
+  private nextId = 1;
 
   constructor(
     readonly level: LevelDef,
@@ -49,9 +53,14 @@ export class Sim {
     this.world = new CollisionWorld(level.colliders);
     this.player = new Player(level.spawn.x, level.spawn.y, this.params.playerHealth);
     this.rng = new Rng(seed);
+    for (const e of level.enemies) {
+      const a = spawnEnemy(e.kind, this.nextId, e.x, e.y);
+      if (a) this.addActor(a);
+    }
   }
 
   addActor(a: Actor): void {
+    this.nextId = Math.max(this.nextId, a.id + 1);
     this.actors.push(a);
   }
 
@@ -70,6 +79,9 @@ export class Sim {
 
     this.stepPlayer(frame);
     if (actorsRun) for (const a of this.actors) a.update(this);
+    for (let i = this.actors.length - 1; i >= 0; i--) {
+      if (this.actors[i]?.removed) this.actors.splice(i, 1);
+    }
     this.resolveCombat(actorsRun);
     this.style.update();
     this.tick++;
@@ -131,16 +143,23 @@ export class Sim {
       if (!target || !atk) continue;
       const { x, y } = target.body;
       if (h.shielded) {
-        target.body.vx = atk.knockback.x * 0.3;
+        const dir = x >= p.body.x ? 1 : -1;
+        p.recoil(-dir * SHELL_RECOIL.x, SHELL_RECOIL.y);
         this.hitstop = Math.max(this.hitstop, SHIELD_HITSTOP_TICKS);
-        this.emit('shieldHit', x, y, { target: target.id });
+        this.emit('shellBlock', x, y + target.body.height / 2, { target: target.id });
         continue;
       }
-      target.health -= h.damage;
+      const dealt = target.onHit?.(atk, h.damage) ?? h.damage;
+      target.health -= dealt;
       applyKnockback(target, atk);
       this.hitstop = Math.max(this.hitstop, atk.hitstopTicks);
-      this.style.onHit(moveName, h.damage);
-      this.emit('hit', x, y, { target: target.id, damage: h.damage, move: moveName });
+      this.style.onHit(moveName, dealt);
+      this.emit('hit', x, y + target.body.height / 2, {
+        target: target.id,
+        damage: dealt,
+        move: moveName,
+        hitstop: atk.hitstopTicks,
+      });
     }
 
     for (const h of resolveHits(theirs, [p], this.landed)) {
