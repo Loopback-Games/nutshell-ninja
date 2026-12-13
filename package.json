@@ -1,0 +1,29 @@
+{
+  "name": "nutshell-ninja",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A 3D side-scrolling ninja squirrel adventure for the browser, built with three.js",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "@types/three": "0.187.0",
+    "@vitest/browser-playwright": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "playwright": "1.66.0",
+    "prettier": "3.10.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "wait-on": "^9.1.0"
+  }
+}

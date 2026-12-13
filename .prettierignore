@@ -1,0 +1,8 @@
+dist/
+node_modules/
+screenshots/
+package-lock.json
+coverage/
+public/models/
+.superpowers/
+.scratch/

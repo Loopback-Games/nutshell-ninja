@@ -1,0 +1,7 @@
+# The toolchain, in one place: the host and CI both read this file.
+# Versions are exact; moving one is a deliberate decision.
+[tools]
+node = "24.20.0"
+just = "1.58.0"
+gitleaks = "8.30.1"
+osv-scanner = "2.5.1"

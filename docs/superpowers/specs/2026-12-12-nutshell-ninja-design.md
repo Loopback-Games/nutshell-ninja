@@ -7,6 +7,7 @@ with a "beautiful cartoon, Pixar-movie stylized" look, melee combos, close-comba
 bombs (acorns, nuts, pinecones). Environments eventually span forest → neighborhood → city.
 
 Decisions the user made (2026-12-12):
+
 - **Art: hybrid.** Tripo for the hero-quality characters, code-built worlds and effects, and **Codex CLI
   image generation** for textures, painted backgrounds, concept art and UI art.
 - **Audience: both, layered.** Kid-friendly tone and easy to pick up; combos, juggles, parries and tough
@@ -37,6 +38,7 @@ a prompt frame + `PROVENANCE.md`, Tripo with a spend ledger (`assets/tripo-spend
 ## Design
 
 ### Game feel (the slice)
+
 - **Hazel moves:** run, variable-height jump, coyote time + jump buffer, double jump (tail flip), wall
   cling / wall jump on trunks, tail glide (hold jump), dodge roll with i-frames, ground slide.
 - **Melee (Twig Katana):** 3-hit light string, heavy finisher, launcher → air combo → slam, dash-attack.
@@ -60,6 +62,7 @@ a prompt frame + `PROVENANCE.md`, Tripo with a spend ledger (`assets/tripo-spend
   acorns, health berries, regular acorns as score. Results screen: time, rank, collectibles.
 
 ### Look ("Pixar-stylized")
+
 - Warm key light + cool sky fill (hemisphere) + strong rim light; soft PCF shadows on a camera-fitted
   shadow frustum; AgX/ACES tone mapping; GTAO; subtle bloom; color grade; atmospheric depth fog.
 - Character shading: `MeshStandardMaterial` extended via `onBeforeCompile` with wrap lighting
@@ -78,6 +81,7 @@ a prompt frame + `PROVENANCE.md`, Tripo with a spend ledger (`assets/tripo-spend
   RTX 3060, Medium on the UHD 730.
 
 ### Architecture (repo `nutshell-ninja/`)
+
 - Tooling copied from `pinball/` conventions: `mise.toml` (node 24.20.0, just, gitleaks, osv-scanner),
   `justfile` with `setup fmt lint test security build run clean ci`, Vite, TypeScript, Prettier,
   Vitest, Playwright (Chromium only). Runtime dependency: **`three` only** (MIT, very active; passes
@@ -107,8 +111,10 @@ a prompt frame + `PROVENANCE.md`, Tripo with a spend ledger (`assets/tripo-spend
   `prepare_model.py` (decimate, base color 1–2K, tail separation).
 
 ### Asset pipeline and Tripo budget (hard cap 215 = account balance)
+
 Measured costs from `tripo usage`: image-to-model 40, text-to-model 30, retarget 10 per clip; rig cost
 unknown until the first rig (assume ~25, record the real number in the ledger).
+
 1. Codex: concept sheet for Hazel and the badger, iterated at no Tripo cost until it reads right. Draw
    them rig-friendly: front-facing T-pose, plantigrade legs, arms clear of the body, empty hands, tail as
    a small stub curled away from the legs, plain background.
@@ -145,19 +151,19 @@ unknown until the first rig (assume ~25, record the real number in the ledger).
      - Strip root motion from the hips' X/Z translation in code.
    - **Move map** (draft):
 
-     | Game move | Clip |
-     | --- | --- |
-     | Light combo | box_01, box_02, box_03 |
-     | Heavy | slash, chop |
-     | Kick launcher | front_kick_02 |
+     | Game move                | Clip                                  |
+     | ------------------------ | ------------------------------------- |
+     | Light combo              | box_01, box_02, box_03                |
+     | Heavy                    | slash, chop                           |
+     | Kick launcher            | front_kick_02                         |
      | Shuriken and bomb throws | shoot, with a code-layered arm offset |
-     | Double jump | flip |
-     | Wall cling | climb |
-     | Dodge | dive |
-     | Hurt | hit_to_* |
-     | KO | defeat_03 |
-     | Results screen | swagger, laugh_01, bow |
-     | Idle variety | look_around |
+     | Double jump              | flip                                  |
+     | Wall cling               | climb                                 |
+     | Dodge                    | dive                                  |
+     | Hurt                     | hit_to_*                              |
+     | KO                       | defeat_03                             |
+     | Results screen           | swagger, laugh_01, bow                |
+     | Idle variety             | look_around                           |
 
    - **Tail:** the mesh tail is likely weighted to the hips or spine. Check it in Blender, then either
      keep it and add spring-driven tail bones, or hide it under the code-built fur tail.
@@ -173,18 +179,19 @@ unknown until the first rig (assume ~25, record the real number in the ledger).
    - **The CLI's 215 is the reserve**: re-rolls, an extra clip, or a landmark prop. The fallback, used
      only if the studio route doesn't work, is the CLI budget below:
 
-     | Step | Credits |
-     | --- | --- |
-     | Codex concept sheet | 0 |
-     | Model, one candidate | 40 |
-     | Re-roll, only if the first fails | 40 |
-     | Rig, with `--spec mixamo` so the badger shares Hazel's bone names and code | about 25 |
-     | About 8 clips: idle, walk, run, slash, box_01, front_kick_01, hurt, defeat | 80 |
-     | **Total** | **about 185**, under the 215 cap |
+     | Step                                                                       | Credits                          |
+     | -------------------------------------------------------------------------- | -------------------------------- |
+     | Codex concept sheet                                                        | 0                                |
+     | Model, one candidate                                                       | 40                               |
+     | Re-roll, only if the first fails                                           | 40                               |
+     | Rig, with `--spec mixamo` so the badger shares Hazel's bone names and code | about 25                         |
+     | About 8 clips: idle, walk, run, slash, box_01, front_kick_01, hurt, defeat | 80                               |
+     | **Total**                                                                  | **about 185**, under the 215 cap |
 
      If a step would exceed the cap, stop and ask (standing Tripo rule).
 
 ### Process
+
 - After approval: write this design to `nutshell-ninja/docs/superpowers/specs/2026-12-12-nutshell-ninja-design.md`,
   then a task-by-task implementation plan (writing-plans) in `docs/superpowers/plans/`. Commit per
   task with Conventional Commits.
@@ -207,6 +214,7 @@ unknown until the first rig (assume ~25, record the real number in the ledger).
 - Save project memory (decisions above) once the repo exists.
 
 ## Verification
+
 - `just ci` green: Prettier, `tsc`, Vitest (physics, jump/coyote/buffer timings, combat frame data,
   parry window, state machine, level validator, input mapping, ledger parsing), Playwright e2e,
   gitleaks, osv-scanner.
