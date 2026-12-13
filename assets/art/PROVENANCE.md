@@ -14,8 +14,8 @@ The originals live in this folder. The game ships processed copies:
   the layer's mean color). Magenta replaces the plan's green key because the art is mostly green.
 - `public/ui/title.jpg`: resized to 1920 wide, JPEG quality 86.
 
-The badger boss is being modeled by the project owner in the Tripo studio, so no badger concept
-was generated.
+The project owner modeled the badger boss in the Tripo studio, so no badger concept was generated
+(see `assets/models/PROVENANCE.md`).
 
 | File                        | Prompt                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -29,5 +29,45 @@ Target: 60 fps at 1920×1080. High on the RTX 3060, Medium on the UHD 730.
 Medium on the UHD 730 holds 60 fps, so no budget cuts were needed. High on the UHD 730 does not
 (GTAO and full-resolution bloom), which is why auto-detection picks Medium for Intel.
 
-Not yet measured: a headed browser on the desktop session, and the full level and boss (Task 20
-repeats this check).
+## Results — 2026-12-12, Task 20 (full level, studio badger, final pass)
+
+Method: the same browser and GPU flags as above, at 1920×1080.
+
+- **Level sections:** `?start`, Hazel placed on each section's route and running right for 6 s.
+- **Replays:** `?replay=tutorial` and `?replay=boss-story` at real speed, measured for 20 s and
+  25 s **from the moment the page is ready**, so first-use costs count.
+- **Columns:** frame time is rAF-to-rAF; max is the single worst frame.
+
+| Segment                      | UHD 730 Medium fps | p95 ms | p99 ms | max ms | RTX 3060 High fps | p95 ms | p99 ms | max ms |
+| ---------------------------- | ------------------ | ------ | ------ | ------ | ----------------- | ------ | ------ | ------ |
+| Meadow                       | 60.2               | 16.8   | 16.8   | 17     | 60.2              | 16.7   | 16.8   | 17     |
+| Root tunnels                 | 60.2               | 16.7   | 16.8   | 17     | 60.2              | 16.7   | 16.8   | 17     |
+| Canopy climb                 | 60.2               | 16.8   | 16.8   | 17     | 60.2              | 16.7   | 16.8   | 17     |
+| Creek                        | 60.2               | 16.8   | 16.8   | 17     | 60.2              | 16.8   | 16.8   | 17     |
+| Beetle gauntlet              | 60.2               | 16.8   | 16.8   | 17     | 60.2              | 16.7   | 16.8   | 17     |
+| Tutorial replay, from boot   | 60.0               | 16.7   | 16.8   | 17     | 60.0              | 16.7   | 16.8   | 17     |
+| Boss fight replay, from boot | 60.0               | 16.8   | 16.8   | 17     | 60.0              | 16.8   | 16.8   | 17     |
+
+**What it took on the UHD 730.** Before this pass, Medium averaged 56 fps in the boss fight, with
+a 67–150 ms frame about once a second, and the tutorial had 50–83 ms stalls. There were two
+separate causes:
+
+1. **First-use shader links.** Each new material (golden-acorn clearcoat, hornet iridescence,
+   beetle sheen, alpha-tested shadow casters) linked its program the first time it came on
+   screen. Counting `linkProgram` calls per frame showed every tutorial stall a few frames after
+   a link. `src/view/warmup.ts` now renders the whole level once while loading, everything shown
+   and unculled, plus samples of things made on demand (enemies, throwables, effects). No
+   program links during play now. It adds about 0.2 s to boot on the UHD 730.
+2. **GPU budget in the arena.** The main thread was about 60% idle during the stalls, and the
+   arena draws more than other sections (about 1.66M triangles per frame across the main,
+   shadow and AO passes, against about 1.26M elsewhere). Any one of GTAO, bloom or outlines
+   switched off removed the stalls, so the arena was just past budget. Two changes fixed it:
+   - Outline hulls moved to `FX_LAYER`, so the AO prepass no longer re-skins Hazel and the
+     badger twice.
+   - Medium fades AO out over 0.6 s while the arena is locked (`bossAo: false`). High keeps it.
+
+Profiling scripts are not kept in the repo. Each was a Playwright page with a
+`WebGL2RenderingContext` wrapper counting `linkProgram`, `texImage2D` and draw calls per frame,
+plus a `Profiler` CDP session for the main thread.
+
+Still not measured: a headed browser on the desktop session.
