@@ -133,7 +133,11 @@ export function applyKnockback(t: Hurtable, a: Attack): void {
 }
 
 /** One tick of a target in hitstun: floaty juggle gravity aloft, friction on the ground. */
-export function hitPhysics(t: Hurtable, world: CollisionWorld): void {
+export function hitPhysics(
+  t: Hurtable,
+  world: CollisionWorld,
+  move: () => void = () => moveBody(t.body, world, DT),
+): void {
   const b = t.body;
   if (!b.grounded) {
     b.vy = Math.max(b.vy - JUGGLE_GRAVITY * DT, -TUNING.maxFall);
@@ -146,5 +150,5 @@ export function hitPhysics(t: Hurtable, world: CollisionWorld): void {
       t.juggle = 0;
     }
   }
-  moveBody(b, world, DT);
+  move();
 }

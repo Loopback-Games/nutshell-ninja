@@ -37,6 +37,37 @@ export function bodyBox(b: Body, x = b.x, y = b.y): Box {
   return { minX: x - b.halfW, maxX: x + b.halfW, minY: y, maxY: y + b.height };
 }
 
+/** A box around a body's base, larger than the body, that it moves through the world with. */
+export interface Hull {
+  halfW: number;
+  /** How far the hull reaches below the body's base. */
+  below: number;
+  height: number;
+}
+
+/**
+ * Moves a body as if it were its hull: collisions use the hull's size, and the result (position,
+ * velocity and contacts) is written back to the body. `scratch` is reused between calls.
+ */
+export function moveHull(
+  b: Body,
+  hull: Hull,
+  scratch: Body,
+  world: CollisionWorld,
+  dt: number,
+): void {
+  Object.assign(scratch, b, { y: b.y - hull.below, halfW: hull.halfW, height: hull.height });
+  moveBody(scratch, world, dt);
+  b.x = scratch.x;
+  b.y = scratch.y + hull.below;
+  b.vx = scratch.vx;
+  b.vy = scratch.vy;
+  b.grounded = scratch.grounded;
+  b.wall = scratch.wall;
+  b.onOneWay = scratch.onOneWay;
+  b.hazard = scratch.hazard;
+}
+
 /**
  * Moves a body by its velocity for dt, sub-stepping so no sub-move exceeds halfW on either
  * axis. Resolves X then Y. Zeroes the velocity component that hits something.

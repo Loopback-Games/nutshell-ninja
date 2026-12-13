@@ -1,4 +1,4 @@
-import { bodyBox, moveBody, type Body } from '../body';
+import { bodyBox, moveBody, moveHull, type Body, type Hull } from '../body';
 import { hitPhysics, type Actor, type Attack } from '../combat';
 import type { ActorKind } from '../level';
 import { DT } from '../loop';
@@ -24,6 +24,20 @@ export abstract class Enemy implements Actor {
   confused = 0;
   /** Flyers ignore ledges when wandering. */
   protected readonly flies: boolean = false;
+  /** A larger box to move through the world with, when the drawn enemy outgrows its body. */
+  protected readonly hull: Hull | null = null;
+  private readonly hullBody: Body = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    halfW: 0,
+    height: 0,
+    grounded: false,
+    wall: 0,
+    onOneWay: false,
+    hazard: null,
+  };
   removed = false;
   readonly body: Body;
   readonly home: { x: number; y: number };
@@ -59,12 +73,13 @@ export abstract class Enemy implements Actor {
       sim.emit('enemyKo', this.body.x, this.body.y, { id: this.id, kind: this.kind });
     }
     if (this.state === 'ko') {
-      if (this.hitstun > 0 || !this.body.grounded) hitPhysics(this, sim.world);
+      if (this.hitstun > 0 || !this.body.grounded)
+        hitPhysics(this, sim.world, () => this.move(sim));
       if (this.stateTicks >= KO_TICKS) this.removed = true;
       return;
     }
     if (this.hitstun > 0) {
-      hitPhysics(this, sim.world);
+      hitPhysics(this, sim.world, () => this.move(sim));
       return;
     }
     if (this.stunned > 0) {
@@ -126,7 +141,13 @@ export abstract class Enemy implements Actor {
   protected fall(sim: Sim): void {
     const b = this.body;
     if (!b.grounded) b.vy = Math.max(b.vy - TUNING.gravity * DT, -TUNING.maxFall);
-    moveBody(b, sim.world, DT);
+    this.move(sim);
+  }
+
+  /** One tick of movement through the world: with the hull when it has one, else the body. */
+  protected move(sim: Sim): void {
+    if (this.hull) moveHull(this.body, this.hull, this.hullBody, sim.world, DT);
+    else moveBody(this.body, sim.world, DT);
   }
 
   /** Whether the ground continues a step ahead (so patrols turn at ledges). */

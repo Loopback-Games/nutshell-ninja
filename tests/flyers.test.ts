@@ -92,6 +92,45 @@ describe('Hornet', () => {
   });
 });
 
+describe('Hornet in the roots tunnel', () => {
+  it('keeps its whole drawn body out of the tunnel roof and the slide-under block', async () => {
+    const { whisperingOaks } = await import('../src/levels/whispering-oaks');
+    const solids = whisperingOaks.colliders.flatMap((c) => (c.kind === 'solid' ? [c.box] : []));
+    const { halfW, below, height } = HORNET.hull;
+    for (const px of [70, 76, 80, 86, 92, 98]) {
+      const sim = new Sim(whisperingOaks, 'normal', 1);
+      const pad = new Pad(sim);
+      pad.step();
+      sim.player.body.x = px;
+      sim.player.body.y = 0;
+      for (let t = 0; t < 1500; t++) {
+        pad.step();
+        for (const h of sim.actors) {
+          if (!(h instanceof Hornet) || h.state === 'ko') continue;
+          const { x, y } = h.body;
+          const box = {
+            minX: x - halfW,
+            maxX: x + halfW,
+            minY: y - below,
+            maxY: y - below + height,
+          };
+          const inside = solids.find(
+            (s) =>
+              box.minX < s.maxX - 0.01 &&
+              box.maxX > s.minX + 0.01 &&
+              box.minY < s.maxY - 0.01 &&
+              box.maxY > s.minY + 0.01,
+          );
+          expect(
+            inside,
+            `player ${px}, tick ${t}, hornet at (${x.toFixed(2)}, ${y.toFixed(2)})`,
+          ).toBeUndefined();
+        }
+      }
+    }
+  });
+});
+
 describe('Crow', () => {
   const perch = [
     { x: 5, y: 4 },
