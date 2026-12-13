@@ -32,6 +32,6 @@ export function animForPlayer(p: Player): { key: AnimKey; restart: boolean } {
     case 'throw':
       return { key: 'throw', restart: entered };
     case 'attack':
-      return { key: 'light1', restart: entered };
+      return { key: p.move?.anim ?? 'light1', restart: entered };
   }
 }

@@ -30,5 +30,15 @@ export function simHash(sim: Sim): string {
   for (const n of [p.body.x, p.body.y, p.body.vx, p.body.vy]) h = mix(h, Math.round(n * 1000));
   h = mix(h, p.facing);
   h = mixString(h, p.state);
+  h = mix(h, p.health);
+  h = mix(h, p.moveTick);
+  h = mix(h, sim.hitstop);
+  h = mix(h, sim.slowmoTicks);
+  h = mix(h, Math.round(sim.style.points));
+  for (const a of sim.actors) {
+    for (const n of [a.body.x, a.body.y, a.body.vx, a.body.vy])
+      h = mix(h, Math.round(n * 1000));
+    h = mix(h, a.health);
+  }
   return h.toString(16).padStart(8, '0');
 }

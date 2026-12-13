@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { stripRootMotion } from '../src/view/character';
 import { animForPlayer } from '../src/view/anim-select';
 import { SideCamera } from '../src/view/camera';
+import { MOVES } from '../src/sim/moves';
 import { Player } from '../src/sim/player';
 
 function movingHipsClip(): AnimationClip {
@@ -63,6 +64,14 @@ describe('animForPlayer', () => {
     expect(animForPlayer(p)).toEqual({ key: 'flip', restart: true });
     p.stateTicks = 20;
     expect(animForPlayer(p).restart).toBe(false);
+  });
+
+  it('attack shows the current move', () => {
+    p.state = 'attack';
+    p.move = MOVES.katana.heavy;
+    p.stateTicks = 0;
+    expect(animForPlayer(p)).toEqual({ key: 'heavy', restart: true });
+    p.move = null;
   });
 });
 

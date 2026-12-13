@@ -1,7 +1,11 @@
-import { bodyBox, moveBody, type Body } from './body';
+import { approach, bodyBox, moveBody, type Body } from './body';
 import { CollisionWorld } from './collision';
-import { has, type InputFrame } from './input';
+import type { Attack, Defense } from './combat';
+import type { DifficultyParams } from './difficulty';
+import { has, type Action, type InputFrame } from './input';
+import type { Vec2 } from './level';
 import { DT } from './loop';
+import { MOVES, type MoveDef, type MoveName, type Weapon } from './moves';
 import { TUNING as T } from './tuning';
 
 export type PlayerState =
@@ -21,6 +25,23 @@ export type PlayerState =
   | 'ko';
 
 const NEVER = 1 << 30;
+/** A light or heavy press stays queued this long, so presses mid-move are not lost. */
+const ATTACK_BUFFER_TICKS = 24;
+const HURT_TICKS = 24;
+/** Invulnerability after a hurt ends, so one mistake is not a stun-lock. */
+const MERCY_TICKS = 60;
+const AIR_ATTACK_GRAVITY_MUL = 0.5;
+const AIR_ATTACK_MAX_FALL = 4;
+const AIR_ATTACK_HOP = 3;
+const SLAM_SPEED = 16;
+const SLAM_LAND_TICK = 40;
+const DASH_SPEED = 9;
+
+/** What the player needs from the sim each tick. */
+export interface PlayerContext {
+  tick: number;
+  params: DifficultyParams;
+}
 
 export class Player {
   body: Body;
@@ -31,6 +52,19 @@ export class Player {
   /** Spawning mid-air gives no double jump until the first landing. */
   airJumpsLeft = 0;
 
+  readonly id = 0;
+  health: number;
+  juggle = 0;
+  hitstun = 0;
+  weapon: Weapon = 'katana';
+  /** The attack in progress, or null. */
+  move: MoveDef | null = null;
+  moveTick = 0;
+  /** Increments per move started; identifies a swing for hit bookkeeping. */
+  moveSerial = 0;
+  /** One-shot cues for the sim to turn into events (e.g. 'slamLand'). */
+  cues: string[] = [];
+
   private sinceJumpPress = NEVER;
   private coyote = NEVER;
   private jumpCutAvailable = false;
@@ -38,8 +72,15 @@ export class Player {
   private wallLock = 0;
   private dodgeCooldown = 0;
   private dropTicks = 0;
+  private lightAge = NEVER;
+  private heavyAge = NEVER;
+  private lastBlockPress = -NEVER;
+  private parryWindow = 0;
+  private moveStartTick = 0;
+  private mercy = 0;
 
-  constructor(x: number, y: number) {
+  constructor(x: number, y: number, health = 12) {
+    this.health = health;
     this.body = {
       x,
       y,
@@ -54,18 +95,254 @@ export class Player {
     };
   }
 
+  /** Movement only: what the movement tests drive. The game calls `update`. */
   updateMovement(input: InputFrame, world: CollisionWorld): void {
-    const b = this.body;
-    const pressed = (a: Parameters<typeof has>[1]) => has(input.pressed, a);
-    const held = (a: Parameters<typeof has>[1]) => has(input.held, a);
+    this.tickTimers(input);
+    this.moveStep(input, world);
+  }
 
-    this.sinceJumpPress = pressed('jump') ? 0 : Math.min(NEVER, this.sinceJumpPress + 1);
+  /** One full tick: combat states first, movement otherwise. */
+  update(input: InputFrame, world: CollisionWorld, ctx: PlayerContext): void {
+    const pressed = (a: Action) => has(input.pressed, a);
+    this.parryWindow = ctx.params.parryWindowTicks;
+    this.tickTimers(input);
+    this.lightAge = pressed('light') ? 0 : Math.min(NEVER, this.lightAge + 1);
+    this.heavyAge = pressed('heavy') ? 0 : Math.min(NEVER, this.heavyAge + 1);
+    if (pressed('block')) this.lastBlockPress = ctx.tick;
+    if (this.mercy > 0) this.mercy--;
+
+    if (this.state === 'ko') {
+      this.stateTicks++;
+      this.tickKnocked(world);
+      return;
+    }
+    if (this.state === 'hurt') {
+      this.stateTicks++;
+      this.tickKnocked(world);
+      if (this.stateTicks >= HURT_TICKS && this.body.grounded) this.settleState(false, false);
+      this.applyMercy();
+      return;
+    }
+
+    if (this.move) this.tickMove(input, world, ctx);
+    else this.neutral(input, world, ctx);
+    this.applyMercy();
+  }
+
+  /** The active hitboxes of the current move, in world space. */
+  activeAttacks(): Attack[] {
+    const m = this.move;
+    if (!m) return [];
+    const out: Attack[] = [];
+    const b = this.body;
+    m.hits.forEach((h, i) => {
+      if (this.moveTick < h.from || this.moveTick > h.to) return;
+      const box =
+        this.facing === 1
+          ? { minX: b.x + h.box.minX, maxX: b.x + h.box.maxX }
+          : { minX: b.x - h.box.maxX, maxX: b.x - h.box.minX };
+      out.push({
+        ownerId: this.id,
+        team: 'player',
+        box: { ...box, minY: b.y + h.box.minY, maxY: b.y + h.box.maxY },
+        damage: m.damage,
+        knockback: { x: m.knockback.x * this.facing, y: m.knockback.y },
+        hitstopTicks: m.hitstopTicks,
+        launches: m.launches,
+        hitId: this.moveSerial * 8 + i,
+        parryable: false,
+        activeFromTick: this.moveStartTick + h.from,
+      });
+    });
+    return out;
+  }
+
+  defend(attack: Attack, fromDir: 1 | -1): Defense {
+    if (this.state === 'ko' || this.state === 'hurt') return null;
+    if (attack.parryable && this.lastBlockPress >= attack.activeFromTick - this.parryWindow) {
+      return 'parry';
+    }
+    if (this.state === 'block' && !attack.unblockable && fromDir === this.facing)
+      return 'block';
+    return null;
+  }
+
+  /** Applies a landed enemy hit. Returns what became of the player. */
+  takeHit(damage: number, knockback: Vec2): 'hurt' | 'ko' {
+    this.health = Math.max(0, this.health - damage);
+    this.move = null;
+    this.body.height = T.height;
+    this.body.vx = knockback.x;
+    this.body.vy = knockback.y;
+    if (knockback.y > 0) this.body.grounded = false;
+    this.invulnerable = false;
+    if (this.health <= 0) {
+      this.enter('ko');
+      return 'ko';
+    }
+    this.enter('hurt');
+    this.mercy = HURT_TICKS + MERCY_TICKS;
+    this.invulnerable = true;
+    return 'hurt';
+  }
+
+  private tickTimers(input: InputFrame): void {
+    const b = this.body;
+    this.sinceJumpPress = has(input.pressed, 'jump')
+      ? 0
+      : Math.min(NEVER, this.sinceJumpPress + 1);
     this.sinceJump = Math.min(NEVER, this.sinceJump + 1);
     this.coyote = b.grounded ? 0 : Math.min(NEVER, this.coyote + 1);
     if (this.dodgeCooldown > 0) this.dodgeCooldown--;
     if (this.wallLock > 0) this.wallLock--;
     if (this.dropTicks > 0) this.dropTicks--;
     if (b.grounded) this.airJumpsLeft = T.airJumps;
+  }
+
+  private applyMercy(): void {
+    if (this.mercy > 0) this.invulnerable = true;
+  }
+
+  private neutral(input: InputFrame, world: CollisionWorld, ctx: PlayerContext): void {
+    const next = this.chooseMove(input, null, ctx);
+    if (next) {
+      this.startMove(next, input, ctx);
+      this.tickMoveBody(input, world);
+      return;
+    }
+    const b = this.body;
+    const blocking =
+      has(input.held, 'block') &&
+      b.grounded &&
+      this.state !== 'dodge' &&
+      this.state !== 'slide';
+    if (blocking) {
+      this.enter('block');
+      this.stateTicks++;
+      b.vx = approach(b.vx, 0, T.groundFriction * DT);
+      if (input.axisX !== 0) this.facing = input.axisX > 0 ? 1 : -1;
+      moveBody(b, world, DT);
+      return;
+    }
+    this.moveStep(input, world);
+  }
+
+  /** Picks the move a buffered press starts: a chain from `current`, or one from neutral. */
+  private chooseMove(
+    input: InputFrame,
+    current: MoveDef | null,
+    ctx: PlayerContext,
+  ): MoveName | null {
+    const heavy = this.heavyAge < ATTACK_BUFFER_TICKS;
+    const autoLight =
+      ctx.params.autoCombo && current?.next?.light !== undefined && has(input.held, 'light');
+    const light = this.lightAge < ATTACK_BUFFER_TICKS || autoLight;
+    if (!heavy && !light) return null;
+    const button: 'light' | 'heavy' =
+      heavy && (!light || this.heavyAge <= this.lightAge) ? 'heavy' : 'light';
+    const chained = current?.next?.[button];
+    if (chained) return chained;
+    const b = this.body;
+    if (this.state === 'dodge' && button === 'light') return 'dash';
+    if (this.state === 'dodge' || this.state === 'slide') return null;
+    if (b.grounded) {
+      if (button === 'heavy') return has(input.held, 'up') ? 'launcher' : 'heavy';
+      return 'light1';
+    }
+    return button === 'heavy' ? 'slam' : 'air1';
+  }
+
+  private startMove(name: MoveName, input: InputFrame, ctx: PlayerContext): void {
+    const m = MOVES[this.weapon][name];
+    const b = this.body;
+    if (this.state === 'dodge' || this.state === 'slide') b.height = T.height;
+    if (input.axisX !== 0 && name !== 'dash') this.facing = input.axisX > 0 ? 1 : -1;
+    this.move = m;
+    this.moveTick = 0;
+    this.moveSerial++;
+    this.moveStartTick = ctx.tick;
+    this.invulnerable = false;
+    if (name === 'heavy' || name === 'launcher' || name === 'slam') this.heavyAge = NEVER;
+    else this.lightAge = NEVER;
+    this.enter('attack');
+    this.stateTicks = 0;
+    if (name === 'slam') {
+      b.vy = -SLAM_SPEED;
+      b.vx = this.facing * 2;
+    } else if (name === 'dash') {
+      b.vx = this.facing * DASH_SPEED;
+    } else if (m.air) {
+      b.vy = Math.max(b.vy, AIR_ATTACK_HOP);
+    } else {
+      b.vx *= 0.5;
+    }
+  }
+
+  private tickMove(input: InputFrame, world: CollisionWorld, ctx: PlayerContext): void {
+    const m = this.move;
+    if (!m) return;
+    this.moveTick++;
+    this.stateTicks++;
+    const b = this.body;
+    if (this.moveTick >= m.cancelFrom) {
+      const next = this.chooseMove(input, m, ctx);
+      if (next) {
+        this.startMove(next, input, ctx);
+        this.tickMoveBody(input, world);
+        return;
+      }
+      const wantsMove =
+        !m.air &&
+        m.name !== 'slam' &&
+        b.grounded &&
+        (input.axisX !== 0 ||
+          this.sinceJumpPress < T.bufferTicks ||
+          has(input.pressed, 'dodge'));
+      if (wantsMove || this.moveTick >= m.totalTicks) {
+        this.move = null;
+        this.neutral(input, world, ctx);
+        return;
+      }
+    }
+    this.tickMoveBody(input, world);
+  }
+
+  private tickMoveBody(input: InputFrame, world: CollisionWorld): void {
+    const m = this.move;
+    if (!m) return;
+    const b = this.body;
+    if (m.name === 'slam') {
+      if (!b.grounded) b.vy = -SLAM_SPEED;
+    } else if (m.air) {
+      b.vy = Math.max(b.vy - T.gravity * AIR_ATTACK_GRAVITY_MUL * DT, -AIR_ATTACK_MAX_FALL);
+      b.vx = approach(b.vx, input.axisX * T.runSpeed * 0.5, T.airAccel * DT);
+    } else {
+      if (!b.grounded) b.vy = Math.max(b.vy - T.gravity * DT, -T.maxFall);
+      const dashing = m.name === 'dash' && this.moveTick <= (m.hits[0]?.to ?? 0);
+      if (!dashing) b.vx = approach(b.vx, 0, T.groundFriction * DT);
+    }
+    const wasGrounded = b.grounded;
+    moveBody(b, world, DT);
+    if (m.name === 'slam' && b.grounded && !wasGrounded) {
+      this.cues.push('slamLand');
+      this.moveTick = Math.max(this.moveTick, SLAM_LAND_TICK);
+    } else if (m.air && m.name !== 'slam' && b.grounded) {
+      this.move = null;
+      this.settleState(false, false);
+    }
+  }
+
+  private tickKnocked(world: CollisionWorld): void {
+    const b = this.body;
+    if (!b.grounded) b.vy = Math.max(b.vy - T.gravity * DT, -T.maxFall);
+    else b.vx = approach(b.vx, 0, T.groundFriction * DT);
+    moveBody(b, world, DT);
+  }
+
+  private moveStep(input: InputFrame, world: CollisionWorld): void {
+    const b = this.body;
+    const pressed = (a: Action) => has(input.pressed, a);
+    const held = (a: Action) => has(input.held, a);
 
     if (this.state === 'dodge' || this.state === 'slide') {
       this.stateTicks++;
@@ -242,9 +519,4 @@ export class Player {
     if (this.state !== 'dodge') this.invulnerable = false;
     this.stateTicks++;
   }
-}
-
-function approach(v: number, target: number, step: number): number {
-  if (v < target) return Math.min(target, v + step);
-  return Math.max(target, v - step);
 }

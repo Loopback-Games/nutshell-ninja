@@ -27,6 +27,12 @@ const EPS = 1e-6;
 const STEEP_TOLERANCE = 0.05;
 const MAX_STEP_GRADIENT = Math.tan((40 * Math.PI) / 180);
 
+/** Moves v toward target by at most step. */
+export function approach(v: number, target: number, step: number): number {
+  if (v < target) return Math.min(target, v + step);
+  return Math.max(target, v - step);
+}
+
 export function bodyBox(b: Body, x = b.x, y = b.y): Box {
   return { minX: x - b.halfW, maxX: x + b.halfW, minY: y, maxY: y + b.height };
 }
