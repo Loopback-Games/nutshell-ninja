@@ -219,6 +219,13 @@ describe('forest kit', () => {
     expect(box.min.x).toBeLessThanOrEqual(10);
     expect(box.max.x).toBeGreaterThanOrEqual(30);
     expect(box.max.z).toBeLessThan(-4);
+    const planting = ground.getObjectByName('creek plants');
+    if (!planting) throw Error('missing creek plants');
+    const bed = new Box3().setFromObject(planting);
+    expect(bed.max.z).toBeLessThan(-1.8);
+    expect(bed.min.z).toBeGreaterThan(-6.3);
+    expect(bed.min.y).toBeLessThan(-0.52);
+    expect(bed.max.y).toBeGreaterThan(0);
   });
 
   it('canopy branches get tall oaks behind them', () => {

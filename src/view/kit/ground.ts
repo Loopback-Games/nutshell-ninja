@@ -1,7 +1,6 @@
 import {
   BufferAttribute,
   BoxGeometry,
-  CanvasTexture,
   CatmullRomCurve3,
   ConeGeometry,
   CylinderGeometry,
@@ -12,9 +11,7 @@ import {
   InstancedMesh,
   Object3D,
   Mesh,
-  MeshPhysicalMaterial,
   MeshStandardMaterial,
-  NoColorSpace,
   PlaneGeometry,
   Quaternion,
   RepeatWrapping,
@@ -31,6 +28,7 @@ import { bankHeight, BANK_Z, floorUnder, isOverhang } from '../../levels/scatter
 import { Rng } from '../../sim/rng';
 import { applyStylized } from '../materials';
 import { taperedTube } from './tree';
+import { creekDepth, creekPlants, creekSurface } from './creek';
 import { makeFringe, mossEdge } from './fringe';
 import { makeLog } from './log';
 import { kitMaterial, worldUV } from './shared';
@@ -175,44 +173,9 @@ function dressBank(
 }
 
 export interface GroundOptions {
+  creekVista?: Texture | undefined;
   /** Tall narrow walls at these x render as tree trunks instead of rock. */
   barkAt?: (x: number) => boolean;
-}
-
-/** A tiling ripple normal map: a few crossing sine swells. */
-function rippleNormals(): CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const n = 128;
-  const c = document.createElement('canvas');
-  c.width = c.height = n;
-  const g = c.getContext('2d');
-  if (!g) return null;
-  const img = g.createImageData(n, n);
-  const h = (x: number, y: number) => {
-    const u = (x / n) * Math.PI * 2;
-    const v = (y / n) * Math.PI * 2;
-    return (
-      Math.sin(u * 3 + v) * 0.5 + Math.sin(u - v * 4) * 0.35 + Math.sin(u * 5 + v * 2) * 0.2
-    );
-  };
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
-      const dx = (h(x + 1, y) - h(x - 1, y)) * 2;
-      const dy = (h(x, y + 1) - h(x, y - 1)) * 2;
-      const len = Math.hypot(dx, dy, 1);
-      const i = (y * n + x) * 4;
-      img.data[i] = Math.round((-dx / len) * 127 + 128);
-      img.data[i + 1] = Math.round((-dy / len) * 127 + 128);
-      img.data[i + 2] = Math.round((1 / len) * 127 + 128);
-      img.data[i + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.colorSpace = NoColorSpace;
-  t.repeat.set(6, 3);
-  return t;
 }
 
 const ROOT_ANGLES = [1.05, 2.1, 4.2, 5.25];
@@ -396,52 +359,9 @@ export function buildGround(
   const litter = material(textures.leaf_litter, '#f2e2c8', 0.95);
   const cliff = material(textures.stone, '#b8a896', 0.85);
   const bark = material(textures.bark, '#c9a68a', 0.9);
-  const ripples = rippleNormals();
-  const water = new MeshPhysicalMaterial({
-    color: '#1f9eab',
-    specularIntensity: 0.45,
-    roughness: 0.34,
-    metalness: 0,
-    transparent: true,
-    opacity: 0.8,
-  });
-  if (ripples) {
-    water.normalMap = ripples;
-    water.normalScale.set(0.62, 0.62);
-    // The normal map scrolls downstream. Use its UVs for narrow ribbons of
-    // reflected sky and keep the foam anchored to the far bank.
-    water.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `
-        #include <emissivemap_fragment>
-        vec2 flow = vNormalMapUv;
-        float wave = sin(flow.x*19.0+flow.y*16.0)+sin(flow.x*41.0-flow.y*55.0)
-          +0.72*sin(flow.x*53.0+flow.y*97.0);
-        float glint = smoothstep(1.98,2.66,wave);
-        float foam = 1.0-smoothstep(0.0,0.23,abs(vBankDistance+wave*0.024));
-        totalEmissiveRadiance += vec3(0.62,1.12,1.26)*(glint+foam*0.65);
-      `,
-      );
-      shader.vertexShader =
-        'varying float vBankDistance;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `
-        #include <begin_vertex>
-        vBankDistance = position.z - (${BANK_Z.toFixed(1)});
-      `,
-        );
-      shader.fragmentShader = 'varying float vBankDistance;\n' + shader.fragmentShader;
-    };
-  }
+  const water = creekSurface(opts.creekVista);
   root.userData.water = water;
-  const deep = new MeshStandardMaterial({
-    color: '#11677a',
-    roughness: 0.3,
-    transparent: true,
-    opacity: 0.92,
-  });
+  const deep = creekDepth();
   const thorn = new MeshStandardMaterial({ color: '#3b2a24', roughness: 0.6 });
   const depth = GROUND_FRONT_Z - GROUND_BACK_Z;
   const zMid = (GROUND_FRONT_Z + GROUND_BACK_Z) / 2;
@@ -531,15 +451,16 @@ export function buildGround(
     } else if (c.effect === 'water') {
       const { minX, maxX, minY, maxY } = c.box;
       const front = GROUND_FRONT_Z - BANK_Z;
-      const surf = new PlaneGeometry(maxX - minX, front, 1, 1);
+      const cuts = Math.ceil((maxX - minX) * 6);
+      const surf = new PlaneGeometry(maxX - minX, front, cuts, 1);
       surf.rotateX(-Math.PI / 2);
       surf.translate((minX + maxX) / 2, maxY - 0.12, (GROUND_FRONT_Z + BANK_Z) / 2);
       const m = new Mesh(surf, water);
       m.receiveShadow = true;
       m.userData.kind = 'water';
-      g.add(m);
+      g.add(m, creekPlants(minX, maxX, maxY - 0.12));
       // The cut-away front of the stream: deep water down to the bed.
-      const faceGeo = new PlaneGeometry(maxX - minX, maxY - 0.12 - minY);
+      const faceGeo = new PlaneGeometry(maxX - minX, maxY - 0.12 - minY, cuts, 1);
       faceGeo.translate((minX + maxX) / 2, (maxY - 0.12 + minY) / 2, GROUND_FRONT_Z);
       g.add(new Mesh(faceGeo, deep));
       g.userData.top = maxY;

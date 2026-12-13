@@ -93,6 +93,11 @@ export class Backdrops {
       });
   }
 
+  /** The creek shader samples the same panorama and follows its UV transform. */
+  get creekVista(): Texture | undefined {
+    return this.views.find((v) => v.section.mood === 'creek')?.map;
+  }
+
   update(cam: PerspectiveCamera): void {
     const distance = cam.position.z + 50;
     const height = 2 * distance * Math.tan(MathUtils.degToRad(cam.fov / 2));
@@ -113,6 +118,7 @@ export class Backdrops {
       const crop = panoramaWindow(section, cam, aspect);
       map.repeat.set(crop.w, crop.h / 3);
       map.offset.set(crop.x, (row + crop.y) / 3);
+      map.updateMatrix();
     });
   }
 }

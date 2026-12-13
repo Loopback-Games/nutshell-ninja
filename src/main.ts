@@ -197,10 +197,14 @@ async function boot(): Promise<void> {
   });
   const inMood = (mood: string) => (x: number) =>
     level.sections.some((sec) => sec.mood === mood && x >= sec.fromX && x < sec.toX);
+  const backdrops = new Backdrops({ valleys, heights }, level.sections);
   const ground = buildGround(
     level.colliders,
     { dirt, moss, bark, leaf_litter: litter, stone },
-    { barkAt: (x) => x < level.bounds.minX || x > level.bounds.maxX || inMood('canopy')(x) },
+    {
+      creekVista: backdrops.creekVista,
+      barkAt: (x) => x < level.bounds.minX || x > level.bounds.maxX || inMood('canopy')(x),
+    },
   );
   scene.add(ground);
   const { shade, feet } = groundShade(level.dressing);
@@ -211,7 +215,6 @@ async function boot(): Promise<void> {
     water.envMapIntensity = 0.8;
   }
   scene.add(buildDressing(level.dressing, new Rng(1), level.sections));
-  const backdrops = new Backdrops({ valleys, heights }, level.sections);
   scene.add(backdrops.root);
   const particles = [
     new Particles('leaves', Math.round(90 * quality.particleMul), 3),
