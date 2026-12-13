@@ -92,7 +92,7 @@ describe('forest kit', () => {
     }
   });
 
-  it('dressing instancing', () => {
+  it('batches dense dressing into strips that can be culled independently', () => {
     const items: LevelDef['dressing'] = Array.from({ length: 500 }, (_, i) => ({
       kind: 'fern',
       x: i * 0.3,
@@ -106,8 +106,13 @@ describe('forest kit', () => {
     root.traverse((o) => {
       if (o instanceof InstancedMesh) inst.push(o);
     });
-    expect(inst).toHaveLength(1);
-    expect(inst[0]?.count).toBe(500);
+    expect(inst).toHaveLength(7);
+    expect(inst.reduce((n, batch) => n + batch.count, 0)).toBe(500);
+    expect(new Set(inst.map((batch) => batch.geometry)).size).toBe(1);
+    for (const batch of inst) {
+      const box = new Box3().setFromObject(batch);
+      expect(box.max.x - box.min.x).toBeLessThan(26);
+    }
   });
 
   it('dressing groups kinds and builds trees individually', () => {

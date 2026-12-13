@@ -19,7 +19,7 @@ export function createLighting(scene: Scene, q: QualitySettings): Lighting {
 
   const hemi = new HemisphereLight('#9cc8ff', '#5a4a32', 0.9);
   const key = new DirectionalLight('#ffd9a8', 2.6);
-  const keyDir = { x: -6, y: 12, z: 8 };
+  const keyDir = { x: -10, y: 10, z: 6 };
   key.castShadow = true;
   key.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
   Object.assign(key.shadow.camera, {
@@ -33,7 +33,7 @@ export function createLighting(scene: Scene, q: QualitySettings): Lighting {
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.02;
-  key.shadow.radius = 3;
+  key.shadow.radius = 2;
 
   const rim = new DirectionalLight('#bfe3ff', 1.4);
   rim.position.set(-4, 5, -10);

@@ -31,7 +31,7 @@ import { bankHeight, BANK_Z, floorUnder, isOverhang } from '../../levels/scatter
 import { Rng } from '../../sim/rng';
 import { applyStylized } from '../materials';
 import { taperedTube } from './tree';
-import { makeFringe } from './fringe';
+import { makeFringe, mossEdge } from './fringe';
 import { makeLog } from './log';
 import { kitMaterial, worldUV } from './shared';
 
@@ -60,22 +60,41 @@ function material(
   return m;
 }
 
-function sunlitMoss(map: Texture): MeshStandardMaterial {
-  const m = material(map, '#d8f0b0', 0.95);
-  // Project patches of sunlight onto the moss in world coordinates.
+function sunlitMoss(map: Texture, dirt: Texture): MeshStandardMaterial {
+  const m = material(map, '#bfea93', 0.95, false, 0.025);
+  // A worn strip through the moss anchors the play lane. Sample in world space so
+  // adjacent pieces share their light pools and the path stops at vertical edges.
   const base = m.onBeforeCompile.bind(m);
   m.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `
+    shader.uniforms.uSoil = { value: dirt };
+    shader.vertexShader =
+      'varying vec3 vTrail;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvTrail = vec3(position.xz, normal.y);',
+      );
+    shader.fragmentShader =
+      'uniform sampler2D uSoil;\nvarying vec3 vTrail;\n' +
+      shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `
         #include <map_fragment>
-        vec2 p = vMapUv;
-        float shade = sin(3.1*p.x+2.0*p.y)+cos(4.3*p.y-1.7*p.x)
-          +0.6*sin(9.0*p.x+sin(9.2*p.y))+0.3*cos(22.0*p.y+12.0*p.x);
-        diffuseColor.rgb *= mix(vec3(0.35,0.52,0.66),vec3(1.4,1.25,0.86),smoothstep(-0.8,0.85,shade));
+        vec2 p = vTrail.xy;
+        vec3 soil = texture2D(uSoil, p * 0.48).rgb;
+        float grit = soil.r - 0.32 + diffuseColor.g * 0.75;
+        float bend = 0.17*sin(1.6*p.x) + 0.12*cos(3.7*p.x);
+        float edge = abs(p.y + 0.14 + bend) + grit + 0.06*sin(13.0*p.x);
+        float path = (1.0 - smoothstep(0.24,1.22,edge)) * smoothstep(0.75,0.99,vTrail.z);
+        vec3 turf = diffuseColor.rgb * vec3(0.8,0.95,1.0) + vec3(0.005,0.026,0.024);
+        vec3 dust = vec3(0.081,0.057,0.021) + soil.rrg * vec3(0.87,0.54,0.44);
+        float shade = sin(1.7*p.x + 1.1*p.y) + cos(2.6*p.y - 0.7*p.x)
+          + 0.62*sin(5.0*p.x + sin(4.6*p.y)) + 0.28*cos(11.0*p.y + 6.0*p.x) + grit;
+        vec3 sun = mix(vec3(0.25,0.48,0.77),vec3(1.62,1.37,0.9),smoothstep(-0.42,0.68,shade));
+        float verge = smoothstep(0.6,4.0,abs(p.y));
+        diffuseColor.rgb = mix(turf,dust,path*0.93) * sun * mix(vec3(1.0),vec3(0.38,0.55,0.7),verge);
       `,
-    );
+      );
   };
   m.customProgramCacheKey = () => 'sunlit-moss';
   return m;
@@ -369,10 +388,11 @@ export function buildGround(
   const root = new Group();
   root.name = 'ground';
   const fringe = makeFringe();
+  const mossRng = new Rng(1362);
   const soil = material(textures.dirt, '#66828b', 0.9, true, 0);
   // Tunnel earth is seen from below at grazing angles, where a rim would glow; it gets none.
   const earth = material(textures.dirt, '#446397', 0.95, true, 0);
-  const grass = sunlitMoss(textures.moss);
+  const grass = sunlitMoss(textures.moss, textures.dirt);
   const litter = material(textures.leaf_litter, '#f2e2c8', 0.95);
   const cliff = material(textures.stone, '#b8a896', 0.85);
   const bark = material(textures.bark, '#c9a68a', 0.9);
@@ -475,6 +495,7 @@ export function buildGround(
       if (!isWall) {
         soilGradient(block, maxY);
         g.add(dressBank(minX, maxX, maxY, h, new Rng(minX * 731 + maxY * 61)));
+        g.add(mossEdge(minX + 0.12, maxX - 0.12, maxY, GROUND_FRONT_Z, mossRng));
         if (w >= 6 && h >= 3) g.add(fringe(minX + 0.5, maxX - 0.5, maxY));
       }
       g.add(shaded(block, isWall ? cliff : soil, 0.3));

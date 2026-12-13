@@ -17,8 +17,6 @@ import { heightShade, kitMaterial, mergeParts, paint } from './shared';
 
 export type FloraKind = 'fern' | 'mushroom' | 'bush' | 'grassTuft' | 'flower';
 
-const FLOWER_COLORS = ['#f2c14e', '#f28fb0', '#b98ff2', '#ffffff', '#f2754e'];
-
 /** One merged, vertex-colored geometry per plant, standing on y=0 (instancing-friendly). */
 export function floraGeometry(rng: Rng, kind: FloraKind): BufferGeometry {
   switch (kind) {
@@ -77,18 +75,20 @@ export function makeFlora(rng: Rng, kind: FloraKind): Object3D {
 
 /** A curved frond: a tapered strip bent outward and down. */
 function frond(rng: Rng, length: number, width: number, angle: number): BufferGeometry {
-  const g = new PlaneGeometry(width, length, 2, 8);
+  const g = new PlaneGeometry(width, length, 2, 22);
   g.translate(0, length / 2, 0);
   const pos = g.getAttribute('position');
   const droop = rng.range(0.5, 0.9);
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i);
-    const t = y / length;
-    const x = pos.getX(i) * (1 - t * 0.85) * (1 + 0.6 * Math.sin(t * Math.PI));
+    const t = Math.min(1, Math.max(0, y / length));
+    // Alternate the broad leaflets and narrow notches on each side of the rib.
+    const leaflet = Math.round(t * 22) % 2 === 0 ? 0.18 : 1;
+    const x = pos.getX(i) * leaflet * Math.sin(Math.PI * t) ** 0.6 * (1.35 - 0.52 * t);
     // Rise then arch over: z is outward reach, y the height.
-    const reach = t * length;
+    const reach = t * length + Math.abs(x) * 0.74;
     const h = Math.sin(t * Math.PI * 0.75) * length * 0.55 - t * t * length * droop * 0.4;
-    pos.setXYZ(i, x, Math.max(0, h - Math.abs(x) * 0.5), reach);
+    pos.setXYZ(i, x, Math.max(0, h - Math.abs(x) * 0.25), reach);
   }
   g.rotateY(angle);
   g.computeVertexNormals();
@@ -98,10 +98,18 @@ function frond(rng: Rng, length: number, width: number, angle: number): BufferGe
 function fern(rng: Rng): BufferGeometry {
   const parts: BufferGeometry[] = [];
   const n = rng.int(6, 9);
-  const green = new Color('#4f9a3a');
+  const green = new Color('#59ac47');
   for (let i = 0; i < n; i++) {
     const f = frond(rng, rng.range(0.55, 0.8), rng.range(0.16, 0.26), (i / n) * Math.PI * 2);
     paint(f, green.clone().offsetHSL(rng.range(-0.02, 0.03), 0, rng.range(-0.05, 0.08)));
+    const color = f.getAttribute('color');
+    const tip = new Color('#bbd94d');
+    const c = new Color();
+    for (let j = 0; j < color.count; j++) {
+      const t = 1 - Math.floor(j / 3) / 22;
+      c.fromBufferAttribute(color, j).lerp(tip, t * t * 0.66);
+      color.setXYZ(j, c.r, c.g, c.b);
+    }
     parts.push(f);
   }
   const g = mergeParts(parts);
@@ -143,9 +151,9 @@ function grassTuft(rng: Rng): BufferGeometry {
   const n = rng.int(8, 13);
   for (let i = 0; i < n; i++) {
     const h = rng.range(0.18, 0.36);
-    const blade = new ConeGeometry(0.02, h, 3, 2);
+    const blade = new ConeGeometry(0.034, h, 3, 2);
     blade.translate(0, h / 2, 0);
-    blade.rotateZ(rng.range(-0.45, 0.45));
+    blade.rotateZ(rng.range(-0.9, 0.9));
     blade.rotateY(rng.range(0, Math.PI * 2));
     blade.translate(rng.range(-0.08, 0.08), 0, rng.range(-0.08, 0.08));
     paint(
@@ -155,7 +163,7 @@ function grassTuft(rng: Rng): BufferGeometry {
     parts.push(blade);
   }
   const g = mergeParts(parts);
-  heightShade(g, 0, 0.3, 0.45);
+  heightShade(g, 0, 0.3, 0.2);
   return g;
 }
 
@@ -165,24 +173,31 @@ function flower(rng: Rng): BufferGeometry {
   stem.translate(0, h / 2, 0);
   paint(stem, '#5d9a3e');
   const parts: BufferGeometry[] = [stem];
-  const petal = new Color(FLOWER_COLORS[rng.int(0, FLOWER_COLORS.length)]);
+  for (const side of [-1, 1]) {
+    const leaf = new SphereGeometry(0.065, 6, 4);
+    leaf.scale(1.45, 0.22, 0.62);
+    leaf.rotateZ(side * 0.52);
+    leaf.translate(side * 0.073, h * (side === 1 ? 0.56 : 0.37), 0);
+    parts.push(paint(leaf, '#8cb742'));
+  }
+  const petal = new Color('#fff7ed');
   const n = rng.int(5, 7);
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const p = new SphereGeometry(0.048, 8, 6);
+    const p = new SphereGeometry(0.054, 7, 4);
     p.scale(1.4, 0.35, 0.8);
     p.rotateZ(0.36);
-    p.translate(0.052, 0, 0);
+    p.translate(0.066, 0, 0);
     p.rotateY(a);
     p.translate(0, h, 0);
     paint(p, petal);
     parts.push(p);
   }
-  const centre = new SphereGeometry(0.033, 8, 6);
+  const centre = new SphereGeometry(0.043, 8, 5);
   centre.translate(0, h + 0.01, 0);
   paint(centre, '#f5b82e');
   parts.push(centre);
-  for (const part of parts.slice(1)) {
+  for (const part of parts.slice(3)) {
     part.translate(0, -h, 0);
     part.rotateX(0.85);
     part.translate(0, h, 0);

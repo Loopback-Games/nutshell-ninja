@@ -10,7 +10,7 @@ const LOOKAHEAD = 2.0;
 const DEAD_ZONE_Y = 1.0;
 const OMEGA = 6;
 /** The camera sits a little above its focus and looks slightly down, for depth. */
-const HEIGHT = 2.0;
+const HEIGHT = 2.55;
 const AIM = 1.4;
 /** Two-focus framing (a boss fight): the camera pulls back up to this distance. */
 const MAX_DISTANCE = 26;

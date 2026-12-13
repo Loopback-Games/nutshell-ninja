@@ -26,6 +26,7 @@ import { rockGeometry } from './rock';
 import { kitMaterial } from './shared';
 import { makeTree } from './tree';
 
+const PETALS = ['#ffd15a', '#ff9d9a', '#d4a5ff', '#fffdfa', '#fffdfa'];
 const FLORA: readonly FloraKind[] = ['fern', 'mushroom', 'bush', 'grassTuft', 'flower'];
 
 type DressingItem = LevelDef['dressing'][number];
@@ -63,7 +64,7 @@ export function buildDressing(
         ? floraMaterial(kind)
         : kitMaterial('rock', { color: '#c9c3b8', map: 'stone' });
       // Cull distant thickets as a group instead of drawing the whole forest.
-      if (kind === 'bush' || kind === 'grassTuft' || kind === 'flower') {
+      if (kind === 'bush' || kind === 'grassTuft' || kind === 'flower' || kind === 'fern') {
         const strips = new Map<number, DressingItem[]>();
         for (const item of list) {
           const strip = Math.floor(item.x / 24);
@@ -137,6 +138,14 @@ function instanced(
       mesh.setMatrixAt(i, m);
       c.set(autumn?.(it.x) ? '#ff7c54' : '#89c4ba').multiplyScalar(r.range(0.55, 1.15));
       mesh.setColorAt(i, c);
+      return;
+    }
+    if (kind === 'flower') {
+      // Keep the face of the bloom visible, with a mix of nodding and upright stems.
+      q.setFromEuler(e.set(r.range(-0.35, 0.26), r.range(-1.3, 1.3), r.range(-0.48, 0.48)));
+      m.compose(new Vector3(it.x, it.y, it.z), q, new Vector3(s, s * r.range(0.63, 1.06), s));
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, c.set(PETALS[r.int(0, PETALS.length)] ?? '#ffffff'));
       return;
     }
     q.setFromEuler(e.set(0, r.range(0, Math.PI * 2), 0));
