@@ -2,13 +2,13 @@
 
 ## Hazel — `public/models/hazel.glb`
 
-| | |
-|---|---|
-| Source | `assets/models/source/hazel.glb`, made by the project owner in the Tripo web studio and supplied 2026-12-12 (original design; Tripo AIGC metadata kept in the file) |
-| Rig | Tripo Mixamo-named biped skeleton (65 joints) + 5 tail bones `tail_01..tail_05` added here |
-| Clips | 46 Tripo preset animations, `.001` suffix removed |
+|               |                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source        | `assets/models/source/hazel.glb`, made by the project owner in the Tripo web studio and supplied 2026-12-12 (original design; Tripo AIGC metadata kept in the file)    |
+| Rig           | Tripo Mixamo-named biped skeleton (65 joints) + 5 tail bones `tail_01..tail_05` added here                                                                             |
+| Clips         | 46 Tripo preset animations, `.001` suffix removed                                                                                                                      |
 | Prepared with | `flatpak run org.blender.Blender -b --python tools/blender/prepare_skinned.py -- assets/models/source/hazel.glb public/models/hazel.glb --tail hazel` (absolute paths) |
-| Result | 39,979 triangles, 70 joints, ≤ 4 weights per vertex, 2048² JPEG (q88) base color, 9.1 MB |
+| Result        | 39,979 triangles, 70 joints, ≤ 4 weights per vertex, 2048² JPEG (q88) base color, 9.1 MB                                                                               |
 
 **Tail.** As supplied, the tail's vertices were weighted mostly to `mixamorig:LeftUpLeg` and
 `mixamorig:Head`, so it swung with the left leg and nodded with the head. The prep script selects
