@@ -89,7 +89,49 @@ describe('animForPlayer', () => {
   });
 });
 
+function ndc(cam: PerspectiveCamera, x: number, y: number): Vector3 {
+  cam.updateMatrixWorld();
+  return new Vector3(x, y, 0).project(cam);
+}
+
 describe('SideCamera', () => {
+  it('keeps a second focus, like the boss, in frame', () => {
+    const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
+    const side = new SideCamera(cam);
+    side.lock({ minX: 376, maxX: 406, minY: -3.4, maxY: 20 });
+    for (let i = 0; i < 600; i++) side.follow({ x: 380, y: 0 }, 1, 0, 1 / 60, { x: 402, y: 0 });
+    for (const x of [380, 402]) {
+      const p = ndc(cam, x, 0.8);
+      expect(Math.abs(p.x)).toBeLessThan(0.95);
+      expect(Math.abs(p.y)).toBeLessThan(0.95);
+    }
+  });
+
+  it('frames the player alone at the usual distance', () => {
+    const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
+    const side = new SideCamera(cam);
+    for (let i = 0; i < 600; i++) side.follow({ x: 50, y: 0 }, 1, 0, 1 / 60);
+    expect(cam.position.z).toBeCloseTo(12.5, 3);
+  });
+
+  it('keeps the player in frame when the boss is too far to fit', () => {
+    const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
+    const side = new SideCamera(cam);
+    for (let i = 0; i < 600; i++) side.follow({ x: 0, y: 0 }, 1, 0, 1 / 60, { x: 60, y: 0 });
+    expect(Math.abs(ndc(cam, 0, 0.8).x)).toBeLessThan(0.9);
+    expect(side.distance).toBeCloseTo(26, 3);
+  });
+
+  it('never loses the player after a respawn jump inside the arena', () => {
+    const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
+    const side = new SideCamera(cam);
+    side.lock({ minX: 376, maxX: 406, minY: -3.4, maxY: 20 });
+    for (let i = 0; i < 120; i++) side.follow({ x: 400, y: 0 }, 1, 0, 1 / 60, { x: 403, y: 0 });
+    for (let i = 0; i < 240; i++) {
+      side.follow({ x: 378, y: 0 }, 1, 0, 1 / 60, { x: 403, y: 0 });
+      expect(Math.abs(ndc(cam, 378, 0.8).x)).toBeLessThan(0.95);
+    }
+  });
   it('camera lookahead and lock', () => {
     const cam = new PerspectiveCamera(30, 1, 0.1, 500);
     const side = new SideCamera(cam);

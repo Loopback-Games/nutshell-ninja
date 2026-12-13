@@ -1,6 +1,6 @@
 import { bodyBox, moveBody, type Body } from '../body';
 import { hitPhysics, type Actor, type Attack } from '../combat';
-import type { EnemyKind } from '../level';
+import type { ActorKind } from '../level';
 import { DT } from '../loop';
 import type { Sim } from '../sim';
 import { TUNING } from '../tuning';
@@ -13,7 +13,7 @@ const WANDER_TURN_TICKS = 90;
 /** Shared enemy plumbing: hitstun, parry stun, KO and removal. Subclasses supply `think`. */
 export abstract class Enemy implements Actor {
   readonly team = 'enemy' as const;
-  abstract readonly kind: EnemyKind;
+  abstract readonly kind: ActorKind;
   abstract state: string;
   stateTicks = 0;
   facing: 1 | -1 = -1;

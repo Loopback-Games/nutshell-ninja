@@ -2,7 +2,9 @@ import { MathUtils, type PerspectiveCamera } from 'three';
 import type { Box } from '../sim/collision';
 import type { Vec2 } from '../sim/level';
 
-const DISTANCE = 12.5;
+/** The usual distance from the play lane. */
+export const CAMERA_DISTANCE = 12.5;
+const DISTANCE = CAMERA_DISTANCE;
 const FOV = 30;
 const LOOKAHEAD = 2.0;
 const DEAD_ZONE_Y = 1.0;
@@ -10,6 +12,13 @@ const OMEGA = 6;
 /** The camera sits a little above its focus and looks slightly down, for depth. */
 const HEIGHT = 2.0;
 const AIM = 1.4;
+/** Two-focus framing (a boss fight): the camera pulls back up to this distance. */
+const MAX_DISTANCE = 26;
+const PAIR_MARGIN = 1.5;
+/** A per-frame target move larger than this is a teleport, not motion. */
+const TELEPORT = 2;
+/** The player stays inside this fraction of the half-frame, whatever the springs do. */
+const IN_FRAME = 0.85;
 
 /** One axis of a critically damped spring that also follows the target's velocity. */
 class Follow {
@@ -18,7 +27,9 @@ class Follow {
   private lastTarget: number | null = null;
 
   step(target: number, dt: number): void {
-    const tv = this.lastTarget === null ? 0 : (target - this.lastTarget) / dt;
+    const last = this.lastTarget;
+    // A teleport (respawn, boss spawn) is not motion: following its velocity would overshoot.
+    const tv = last === null || Math.abs(target - last) > TELEPORT ? 0 : (target - last) / dt;
     this.lastTarget = target;
     const a = OMEGA * OMEGA * (target - this.x) + 2 * OMEGA * (tv - this.v);
     this.v += a * dt;
@@ -36,6 +47,7 @@ class Follow {
 export class SideCamera {
   private readonly fx = new Follow();
   private readonly fy = new Follow();
+  private readonly fd = new Follow();
   private lookahead = 0;
   private focusY: number | null = null;
   private bounds: Box | null = null;
@@ -43,38 +55,64 @@ export class SideCamera {
   constructor(private readonly cam: PerspectiveCamera) {
     cam.fov = FOV;
     cam.updateProjectionMatrix();
+    this.fd.snap(DISTANCE);
   }
 
-  follow(target: Vec2, facing: 1 | -1, _vy: number, dt: number): void {
-    this.lookahead = MathUtils.damp(this.lookahead, facing * LOOKAHEAD, 3, dt);
+  /** `also`, when given, is a second point to keep in frame (the boss). */
+  follow(target: Vec2, facing: 1 | -1, _vy: number, dt: number, also?: Vec2): void {
+    this.lookahead = MathUtils.damp(this.lookahead, also ? 0 : facing * LOOKAHEAD, 3, dt);
     if (this.focusY === null) {
       this.focusY = target.y;
       this.fx.snap(target.x + this.lookahead);
       this.fy.snap(target.y);
+      this.fd.snap(DISTANCE);
     }
     if (target.y > this.focusY + DEAD_ZONE_Y) this.focusY = target.y - DEAD_ZONE_Y;
     if (target.y < this.focusY - DEAD_ZONE_Y) this.focusY = target.y + DEAD_ZONE_Y;
 
     let tx = target.x + this.lookahead;
     let ty = this.focusY;
-    if (this.bounds) [tx, ty] = this.clamp(tx, ty);
+    let td = DISTANCE;
+    if (also) {
+      tx = (target.x + also.x) / 2;
+      const halfW = Math.abs(target.x - also.x) / 2 + PAIR_MARGIN;
+      const perUnit = Math.tan(MathUtils.degToRad(this.cam.fov / 2)) * this.cam.aspect;
+      td = MathUtils.clamp(halfW / perUnit, DISTANCE, MAX_DISTANCE);
+      // Too far apart to fit: keep the player in frame and let the boss run off the edge.
+      const reach = td * perUnit - PAIR_MARGIN;
+      if (Math.abs(tx - target.x) > reach) tx = target.x + Math.sign(also.x - target.x) * reach;
+    }
+    this.fd.step(td, dt);
+    const d = this.fd.x;
+    if (this.bounds) [tx, ty] = this.clamp(this.bounds, d, tx, ty);
     this.fx.step(tx, dt);
     this.fy.step(ty, dt);
 
+    // Whatever the springs are doing, the player never leaves the frame.
+    const reach =
+      d * Math.tan(MathUtils.degToRad(this.cam.fov / 2)) * this.cam.aspect * IN_FRAME;
+    if (Math.abs(this.fx.x - target.x) > reach) {
+      this.fx.x = target.x + Math.sign(this.fx.x - target.x) * reach;
+      this.fx.v = 0;
+    }
     let x = this.fx.x;
     let y = this.fy.x;
-    if (this.bounds) [x, y] = this.clamp(x, y);
-    this.cam.position.set(x, y + HEIGHT, DISTANCE);
+    if (this.bounds) [x, y] = this.clamp(this.bounds, d, x, y);
+    this.cam.position.set(x, y + HEIGHT, d);
     this.cam.lookAt(x, y + AIM, 0);
+  }
+
+  /** The current camera distance from the play lane, for distance-aware fog. */
+  get distance(): number {
+    return this.fd.x;
   }
 
   lock(bounds: Box | null): void {
     this.bounds = bounds;
   }
 
-  private clamp(x: number, y: number): [number, number] {
-    const b = this.bounds!;
-    const halfH = DISTANCE * Math.tan(MathUtils.degToRad(this.cam.fov / 2));
+  private clamp(b: Box, distance: number, x: number, y: number): [number, number] {
+    const halfH = distance * Math.tan(MathUtils.degToRad(this.cam.fov / 2));
     const halfW = halfH * this.cam.aspect;
     const cx =
       b.maxX - b.minX < 2 * halfW

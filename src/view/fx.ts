@@ -111,6 +111,21 @@ export class Fx {
       this.streaks(e.x, e.y, 3);
     } else if (e.type === 'pickup') {
       this.burst(e.x, e.y + 0.3, 3, '#fff2a8', 0.5);
+    } else if (e.type === 'slam') {
+      this.smokeRing(e.x, e.y, 2.4, 12);
+      this.chips(e.x, e.y + 0.05, 16);
+      this.shake();
+    } else if (e.type === 'wallStun') {
+      this.chips(e.x, e.y + 1, 10);
+      this.burst(e.x, e.y + 1.4, 3, '#fff2a8', 0.6);
+      this.shake();
+    } else if (e.type === 'vineErupt') {
+      this.chips(e.x, e.y + 0.1, 8);
+      this.smokeRing(e.x, e.y, 0.9, 5);
+    } else if (e.type === 'bossWindup') {
+      this.smokeRing(e.x, e.y, 0.8, 4);
+    } else if (e.type === 'stagger') {
+      this.burst(e.x, e.y + 1.4, 4, '#bfe8ff', 0.9);
     } else if (e.type === 'enemyKo') {
       this.burst(e.x, e.y + 0.3, 3, '#fff4c8', 0.7);
       this.chips(e.x, e.y + 0.3, 14);

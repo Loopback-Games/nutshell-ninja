@@ -1,9 +1,11 @@
-import { CollisionWorld } from './collision';
+import { bodyBox } from './body';
+import { Badger } from './boss/badger';
+import { CollisionWorld, overlaps, type Box, type Collider } from './collision';
 import { applyKnockback, resolveHits, type Actor, type Attack } from './combat';
 import { spawnEnemy } from './enemies';
 import { DIFFICULTY, type Difficulty, type DifficultyParams } from './difficulty';
 import type { InputFrame } from './input';
-import type { LevelDef } from './level';
+import { solid, type LevelDef } from './level';
 import { Player } from './player';
 import { Rng } from './rng';
 import { StyleMeter } from './style';
@@ -87,6 +89,12 @@ export class Sim {
   private thornGrace = 0;
   /** Which level enemy entry each live actor came from, for section resets. */
   private readonly spawnIndex = new Map<number, number>();
+  /** The Bramble Badger, once the fight has started (kept after it falls). */
+  boss: Badger | null = null;
+  /** The arena while its walls are closed. */
+  arenaLocked: Box | null = null;
+  bossDefeated = false;
+  private arenaWalls: Collider[] = [];
 
   constructor(
     readonly level: LevelDef,
@@ -108,6 +116,11 @@ export class Sim {
     const a = spawnEnemy(e.kind, this.nextId, e.x, e.y, e.perch);
     this.spawnIndex.set(a.id, i);
     this.addActor(a);
+  }
+
+  /** A fresh actor or projectile id. */
+  allocId(): number {
+    return this.nextId++;
   }
 
   addActor(a: Actor): void {
@@ -168,6 +181,10 @@ export class Sim {
       if (!a?.removed) continue;
       this.actors.splice(i, 1);
       this.spawnIndex.delete(a.id);
+      if (a === this.boss) {
+        this.defeatBoss();
+        continue;
+      }
       if (this.rng.next() < DROP_CHANCE) {
         const kind = AMMO_KINDS[this.rng.int(0, AMMO_KINDS.length)] ?? 'shurikens';
         this.spawnDrop(kind, a.body.x, a.body.y + 0.2);
@@ -193,6 +210,7 @@ export class Sim {
     }
     collectPickups(this);
     touchCheckpoints(this);
+    this.touchTriggers();
     const { x, y } = p.body;
     if (p.body.hazard === 'water') {
       p.health = Math.max(0, p.health - WATER_DAMAGE);
@@ -206,6 +224,45 @@ export class Sim {
       this.emit('thorns', x, y, { damage: THORN_DAMAGE });
       if (result === 'ko') this.emit('playerKo', x, y);
     }
+  }
+
+  /** Arena lock and boss start: the player walking into the clearing begins the fight. */
+  private touchTriggers(): void {
+    const arena = this.level.arena;
+    if (!arena || this.bossDefeated) return;
+    const box = bodyBox(this.player.body);
+    for (const t of this.level.triggers) {
+      if (!overlaps(t.box, box)) continue;
+      if (t.kind === 'arenaLock' && !this.arenaLocked) this.lockArena(arena);
+      if (t.kind === 'bossStart' && !this.boss) {
+        if (!this.arenaLocked) this.lockArena(arena);
+        this.boss = new Badger(this.allocId(), arena, this.params);
+        this.addActor(this.boss);
+        // Losing to the boss restarts the fight here, not back in the gauntlet.
+        this.checkpoint = { id: 'arena', x: arena.minX + 2, y: arena.minY };
+        this.emit('bossStart', this.boss.body.x, this.boss.body.y, { boss: t.value });
+      }
+    }
+  }
+
+  private lockArena(arena: Box): void {
+    const top = arena.maxY + 10;
+    this.arenaWalls = [
+      solid(arena.minX - 1, arena.minX, top, arena.minY - 6),
+      solid(arena.maxX, arena.maxX + 1, top, arena.minY - 6),
+    ];
+    for (const w of this.arenaWalls) this.world.add(w);
+    this.arenaLocked = arena;
+    this.emit('arenaLock', arena.minX, arena.minY);
+  }
+
+  private defeatBoss(): void {
+    this.bossDefeated = true;
+    for (const w of this.arenaWalls) this.world.remove(w);
+    this.arenaWalls = [];
+    this.arenaLocked = null;
+    const b = this.boss?.body;
+    this.emit('bossDefeated', b?.x ?? 0, b?.y ?? 0);
   }
 
   private startRespawn(full: boolean): void {
@@ -230,6 +287,17 @@ export class Sim {
         inv.bombs[k] = Math.max(inv.bombs[k], INVENTORY_START.bombs[k]);
       }
       this.resetSection(cp.x);
+      const boss = this.boss;
+      if (boss && !this.bossDefeated) {
+        // The fight restarts from the top of the boss's current phase.
+        boss.clearHazards(this);
+        const gone = new Set(boss.summoned);
+        for (let i = this.actors.length - 1; i >= 0; i--) {
+          const a = this.actors[i];
+          if (a && gone.has(a.id)) this.actors.splice(i, 1);
+        }
+        boss.resetToPhaseStart();
+      }
     }
     this.projectiles.length = 0;
     this.clouds.length = 0;
@@ -399,7 +467,8 @@ export class Sim {
       const { x, y } = p.body;
       if (h.parried) {
         const attacker = this.actors.find((a) => a.id === h.attackerId);
-        if (attacker) attacker.stunned = PARRY_STUN_TICKS;
+        if (attacker?.onParried) attacker.onParried();
+        else if (attacker) attacker.stunned = PARRY_STUN_TICKS;
         if (shot && attacker) {
           const b = attacker.body;
           shot.reflect(

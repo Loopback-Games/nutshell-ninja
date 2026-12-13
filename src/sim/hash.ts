@@ -38,7 +38,14 @@ export function simHash(sim: Sim): string {
   for (const a of sim.actors) {
     for (const n of [a.body.x, a.body.y, a.body.vx, a.body.vy])
       h = mix(h, Math.round(n * 1000));
-    h = mix(h, a.health);
+    h = mix(h, Math.round(a.health * 1000));
+  }
+  h = mix(h, sim.arenaLocked ? 1 : 0);
+  if (sim.boss) {
+    h = mixString(h, sim.boss.state);
+    h = mix(h, sim.boss.phase);
+    for (const v of sim.boss.vines) h = mix(h, Math.round(v.x * 1000) + v.ticks);
+    for (const w of sim.boss.waves) h = mix(h, Math.round(w.x * 1000));
   }
   h = mix(h, p.inventory.shurikens);
   for (const n of Object.values(p.inventory.bombs)) h = mix(h, n);

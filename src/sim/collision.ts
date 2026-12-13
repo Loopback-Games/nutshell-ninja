@@ -42,24 +42,48 @@ export function isWalkable(c: Extract<Collider, { kind: 'slope' }>): boolean {
   return Math.atan2(Math.abs(c.y1 - c.y0), c.x1 - c.x0) <= MAX_WALK_SLOPE + 1e-9;
 }
 
-/** Uniform-grid broadphase over static colliders. Query order is deterministic. */
+/**
+ * Uniform-grid broadphase over the level's colliders, plus the few the sim adds and removes at
+ * runtime (arena walls, erupting vines). Query order is deterministic.
+ */
 export class CollisionWorld {
-  readonly colliders: readonly Collider[];
+  private readonly list: Collider[];
   private readonly cells = new Map<string, Collider[]>();
 
   constructor(
     colliders: readonly Collider[],
     private readonly cellSize = 4,
   ) {
-    this.colliders = colliders;
-    for (const c of colliders) {
-      const b = boundsOf(c);
-      this.forCells(b, (key) => {
-        let list = this.cells.get(key);
-        if (!list) this.cells.set(key, (list = []));
-        list.push(c);
-      });
-    }
+    this.list = [...colliders];
+    for (const c of colliders) this.index(c);
+  }
+
+  get colliders(): readonly Collider[] {
+    return this.list;
+  }
+
+  add(c: Collider): void {
+    this.list.push(c);
+    this.index(c);
+  }
+
+  remove(c: Collider): void {
+    const i = this.list.indexOf(c);
+    if (i < 0) return;
+    this.list.splice(i, 1);
+    this.forCells(boundsOf(c), (key) => {
+      const cell = this.cells.get(key);
+      const j = cell?.indexOf(c) ?? -1;
+      if (cell && j >= 0) cell.splice(j, 1);
+    });
+  }
+
+  private index(c: Collider): void {
+    this.forCells(boundsOf(c), (key) => {
+      let cell = this.cells.get(key);
+      if (!cell) this.cells.set(key, (cell = []));
+      cell.push(c);
+    });
   }
 
   query(box: Box): readonly Collider[] {

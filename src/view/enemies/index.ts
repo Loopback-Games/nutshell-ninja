@@ -1,9 +1,11 @@
 import type { Object3D } from 'three';
+import { Badger } from '../../sim/boss/badger';
 import type { Actor } from '../../sim/combat';
 import { Beetle } from '../../sim/enemies/beetle';
 import { Crow } from '../../sim/enemies/crow';
 import { Hornet } from '../../sim/enemies/hornet';
 import type { Sim } from '../../sim/sim';
+import { badgerKey, type BadgerView } from './badger';
 import { BeetleView } from './beetle';
 import { CrowView } from './crow';
 import { HornetView } from './hornet';
@@ -21,7 +23,20 @@ interface Tracked {
 function makeView(
   a: Actor,
   outlines: boolean,
+  badger: BadgerView | null,
 ): Omit<Tracked, 'prevX' | 'prevY' | 'currX' | 'currY'> | null {
+  if (a instanceof Badger) {
+    if (!badger) return null;
+    return {
+      root: badger.root,
+      flash: () => badger.flash(),
+      draw: (x, y, dt) => {
+        badger.play(badgerKey(a.state, a.body.vx));
+        badger.setPose(x, y, a.facing);
+        badger.update(dt);
+      },
+    };
+  }
   if (a instanceof Beetle) {
     const v = new BeetleView(a.id * 7919, outlines);
     return { root: v.root, flash: () => v.flash(), draw: (x, y, dt) => v.update(a, x, y, dt) };
@@ -44,6 +59,8 @@ export class EnemyViews {
   constructor(
     private readonly parent: Object3D,
     private readonly outlines: boolean,
+    /** The one badger view, loaded up front; the boss actor borrows it. */
+    private readonly badger: BadgerView | null = null,
   ) {}
 
   /** Call after each sim step. */
@@ -53,7 +70,7 @@ export class EnemyViews {
       alive.add(a.id);
       let t = this.tracked.get(a.id);
       if (!t) {
-        const v = makeView(a, this.outlines);
+        const v = makeView(a, this.outlines, this.badger);
         if (!v) continue;
         this.parent.add(v.root);
         t = { ...v, prevX: a.body.x, prevY: a.body.y, currX: a.body.x, currY: a.body.y };

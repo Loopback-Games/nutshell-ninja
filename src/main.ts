@@ -23,10 +23,12 @@ import { FixedLoop } from './sim/loop';
 import { Rng } from './sim/rng';
 import { Sim } from './sim/sim';
 import { animForPlayer } from './view/anim-select';
-import { SideCamera } from './view/camera';
+import { CAMERA_DISTANCE, SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
 import { Backdrops } from './view/backdrops';
 import { EnemyViews } from './view/enemies';
+import { loadBadgerView } from './view/enemies/badger';
+import { ArenaView } from './view/boss-arena';
 import { ThrowablesView } from './view/throwables';
 import { PickupsView } from './view/pickups';
 import { RESPAWN_FADE_TICKS } from './sim/sim';
@@ -45,9 +47,12 @@ import { PostStack } from './view/post';
 import { isPreset, presetForRenderer, QUALITY } from './view/quality';
 import { createRenderer } from './view/renderer';
 
+/** How far below the arena floor the locked camera may still look. */
+const CAMERA_FLOOR_MARGIN = 3.4;
+
 declare global {
   interface Window {
-    __nn?: { sim: Sim; preset: string; gpu: string };
+    __nn?: { sim: Sim; preset: string; gpu: string; camera: PerspectiveCamera };
   }
 }
 
@@ -165,7 +170,9 @@ async function boot(): Promise<void> {
   }
   scene.add(hazel.root);
 
-  const enemies = new EnemyViews(scene, quality.outlines);
+  const badger = await loadBadgerView(quality.outlines);
+  const enemies = new EnemyViews(scene, quality.outlines, badger);
+  const arenaView = level.arena ? new ArenaView(scene, level.arena) : null;
   const fx = new Fx(scene, quality.particleMul);
   const throwables = new ThrowablesView(scene);
   const pickups = new PickupsView(scene, sim);
@@ -208,7 +215,11 @@ async function boot(): Promise<void> {
       const anim = animForPlayer(p);
       hazel.play(anim.key, { restart: anim.restart });
       hazel.setPose(x, y, p.facing);
-      sideCam.follow({ x, y }, p.facing, p.body.vy, frameDt);
+      // The lock clamps the view, not the floor: leave the usual framing below the ground.
+      const a = sim.arenaLocked;
+      sideCam.lock(a ? { ...a, minY: a.minY - CAMERA_FLOOR_MARGIN, maxY: a.maxY + 6 } : null);
+      const boss = a && sim.boss && sim.boss.state !== 'ko' ? sim.boss.body : undefined;
+      sideCam.follow({ x, y }, p.facing, p.body.vy, frameDt, boss && { x: boss.x, y: boss.y });
       camera.position.add(fx.shakeOffset);
       backdrops.update(camera);
       rays.position.set(camera.position.x * 0.6, camera.position.y - 2, 0);
@@ -219,6 +230,7 @@ async function boot(): Promise<void> {
         sim.hitstop > 0 ? 0 : sim.slowmoTicks > 0 ? frameDt / 2 : frameDt,
       );
       throwables.render(sim, alpha, frameDt);
+      arenaView?.render(sim, frameDt);
       pickups.render(sim, frameDt);
       fadeIn = Math.max(0, fadeIn - frameDt * 3);
       const out = sim.respawning > 0 ? 1 - sim.respawning / RESPAWN_FADE_TICKS : 0;
@@ -227,7 +239,8 @@ async function boot(): Promise<void> {
       const mood = moodAt(level.sections, camera.position.x);
       if (scene.fog instanceof FogExp2) {
         scene.fog.color.setHex(mood.fog);
-        scene.fog.density = mood.fogDensity;
+        // Pulling back for a boss fight should not haze the play lane.
+        scene.fog.density = mood.fogDensity * Math.min(1, CAMERA_DISTANCE / sideCam.distance);
       }
       if (scene.background instanceof Color) scene.background.setHex(mood.fog);
       lights.hemi.color.setHex(mood.hemiSky);
@@ -270,7 +283,7 @@ async function boot(): Promise<void> {
     post.render();
     perf?.push(frameDt * 1000);
   });
-  window.__nn = { sim, preset, gpu };
+  window.__nn = { sim, preset, gpu, camera };
   document.body.dataset.ready = 'true';
 }
 

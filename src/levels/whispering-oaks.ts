@@ -214,13 +214,13 @@ export const whisperingOaks: LevelDef = {
     {
       id: 'arena-lock',
       kind: 'arenaLock',
-      box: { minX: 377, maxX: 378, minY: -1, maxY: 8 },
+      box: { minX: 379, maxX: 380, minY: -1, maxY: 8 },
       value: 'clearing',
     },
     {
       id: 'boss-start',
       kind: 'bossStart',
-      box: { minX: 381, maxX: 382, minY: -1, maxY: 8 },
+      box: { minX: 382, maxX: 383, minY: -1, maxY: 8 },
       value: 'bramble-badger',
     },
   ],
@@ -285,6 +285,7 @@ export const whisperingOaks: LevelDef = {
     edge(376, 0, 388, 0),
   ],
   sections,
+  arena: { minX: 376, maxX: 406, minY: 0, maxY: 14 },
   dressing: sections.flatMap((s, i) => [
     ...scatterMood(colliders, s, 200 + i),
     ...scatterForest(colliders, {

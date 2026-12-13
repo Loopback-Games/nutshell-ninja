@@ -16,6 +16,8 @@ export type PickupKind =
   | 'nunchaku';
 
 export type EnemyKind = 'beetle' | 'hornet' | 'crow';
+/** Every kind of actor, including ones the sim spawns itself rather than the level. */
+export type ActorKind = EnemyKind | 'badger';
 
 export type SectionMood = 'meadow' | 'roots' | 'canopy' | 'creek' | 'gauntlet' | 'boss';
 
@@ -38,6 +40,8 @@ export interface LevelDef {
   /** Standing spots the validator must be able to connect with real jumps. */
   route: Array<{ from: Vec2; to: Vec2 }>;
   sections: Array<{ id: string; fromX: number; toX: number; mood: SectionMood }>;
+  /** The boss clearing: walls close at its edges when the arenaLock trigger fires. */
+  arena?: Box;
   /** Visual-only scenery; z < 0 is behind the play lane, z > 0 in front. */
   dressing: Array<{
     kind: string;

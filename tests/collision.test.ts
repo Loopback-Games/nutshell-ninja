@@ -3,6 +3,7 @@ import { CollisionWorld, type Box, type Collider } from '../src/sim/collision';
 import { moveBody, type Body } from '../src/sim/body';
 import { DT } from '../src/sim/loop';
 import { Rng } from '../src/sim/rng';
+import { solid } from '../src/sim/level';
 
 const G = 38;
 const floor: Collider = { kind: 'solid', box: { minX: -50, minY: -2, maxX: 50, maxY: 0 } };
@@ -158,5 +159,20 @@ describe('collision', () => {
     expect(w.groundHeightAt(0, 5, 10)).toBe(2);
     expect(w.groundHeightAt(0, 1.5, 10)).toBe(0);
     expect(w.groundHeightAt(80, 5, 10)).toBeNull();
+  });
+});
+
+describe('CollisionWorld changes', () => {
+  it('adds and removes colliders at runtime', () => {
+    const w = new CollisionWorld([solid(-10, 10, 0)]);
+    const wall = solid(3, 4, 5, 0);
+    const probe = { minX: 3.2, maxX: 3.8, minY: 1, maxY: 2 };
+    expect(w.query(probe)).toEqual([]);
+    w.add(wall);
+    expect(w.query(probe)).toEqual([wall]);
+    expect(w.colliders).toContain(wall);
+    w.remove(wall);
+    expect(w.query(probe)).toEqual([]);
+    expect(w.colliders).not.toContain(wall);
   });
 });

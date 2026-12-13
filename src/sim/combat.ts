@@ -26,6 +26,8 @@ export interface Hurtable {
   shield?: (fromDir: 1 | -1, attack: Attack) => boolean;
   /** The player's parry and block. */
   defend?: (attack: Attack, fromDir: 1 | -1) => Defense;
+  /** Takes damage without being knocked back or stunned (a boss between staggers). */
+  readonly superArmor?: boolean;
 }
 
 /** Anything the sim updates besides the player: enemies and the boss. */
@@ -43,6 +45,8 @@ export interface Actor extends Hurtable {
   attacks(sim: Sim): Attack[];
   /** Reacts to a landed hit and returns the damage it actually takes. */
   onHit?(attack: Attack, damage: number): number;
+  /** Handles its own parry reaction; without it a parried actor is stunned. */
+  onParried?(): void;
 }
 
 export interface Attack {
@@ -116,6 +120,7 @@ export function hitstunFor(damage: number): number {
 
 /** Knockback, hitstun and juggle bookkeeping for a hit that landed. */
 export function applyKnockback(t: Hurtable, a: Attack): void {
+  if (t.superArmor) return;
   const airborne = !t.body.grounded;
   if (airborne) t.juggle++;
   let ky = a.knockback.y;

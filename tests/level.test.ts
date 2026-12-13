@@ -145,4 +145,18 @@ describe('Whispering Oaks', () => {
     expect(n.x).toBeLessThan(canopy.toX);
     expect(n.y).toBeGreaterThan(6);
   });
+
+  it('has a 30-wide boss arena holding its lock and start triggers', () => {
+    const a = whisperingOaks.arena;
+    if (!a) throw new Error('no arena');
+    expect(a.maxX - a.minX).toBe(30);
+    const boss = whisperingOaks.sections.find((s) => s.mood === 'boss');
+    expect(boss && a.minX >= boss.fromX && a.maxX <= boss.toX).toBe(true);
+    for (const kind of ['arenaLock', 'bossStart'] as const) {
+      const t = whisperingOaks.triggers.find((tr) => tr.kind === kind);
+      if (!t) throw new Error(`no ${kind}`);
+      expect(t.box.minX).toBeGreaterThan(a.minX);
+      expect(t.box.maxX).toBeLessThan(a.maxX);
+    }
+  });
 });
