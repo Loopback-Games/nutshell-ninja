@@ -34,6 +34,28 @@ const acornSvg = (nut: string, cap: string, shine: boolean, cls: string) =>
   (shine ? '<ellipse cx="11" cy="22" rx="2.2" ry="4.2" fill="#ffe0ae" opacity=".8"/>' : '') +
   '</svg>';
 
+/** A green spiky burr split open on a glossy chestnut, with a lit fuse. */
+function burrSvg(): string {
+  const spikes: string[] = [];
+  const n = 14;
+  for (let i = 0; i < n * 2; i++) {
+    const a = (i / (n * 2)) * Math.PI * 2;
+    const r = i % 2 === 0 ? 14.5 : 10.5;
+    spikes.push(`${(16 + Math.sin(a) * r).toFixed(1)},${(21 - Math.cos(a) * r).toFixed(1)}`);
+  }
+  return (
+    '<svg viewBox="0 0 32 36" aria-hidden="true">' +
+    `<polygon points="${spikes.join(' ')}" fill="#8cc24a" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` +
+    `<circle cx="16" cy="21" r="9.5" fill="#6fa83a"/>` +
+    `<ellipse cx="16" cy="20" rx="7" ry="6.4" fill="#7a3a1a" stroke="${INK}" stroke-width="2"/>` +
+    '<ellipse cx="13.2" cy="18" rx="1.8" ry="2.6" fill="#e9b48a" opacity=".85"/>' +
+    `<path d="M16 13.8Q16 8 20.5 5.5" stroke="${INK}" stroke-width="3.6" fill="none" stroke-linecap="round"/>` +
+    '<path d="M16 13.8Q16 8 20.5 5.5" stroke="#e3c48e" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
+    '<circle cx="21.5" cy="4.6" r="2.6" fill="#ffd34d"/><circle cx="21.5" cy="4.6" r="1.2" fill="#fff6d0"/>' +
+    '</svg>'
+  );
+}
+
 export const ICONS = {
   acornEmpty: acornSvg('#4a3a2c', '#3a2c20', false, 'empty'),
   acornFull: acornSvg('#d48a40', '#7a4a24', true, 'full'),
@@ -48,7 +70,7 @@ export const ICONS = {
   shuriken:
     `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l3 10 11 4-11 3-3 11-3-11-11-3 11-4z" fill="#c8823e" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` +
     `<circle cx="16" cy="16" r="3" fill="${INK}"/></svg>`,
-  chestnut: acornSvg('#d48a40', '#7a4a24', true, ''),
+  chestnut: burrSvg(),
   pinecone:
     `<svg viewBox="0 0 32 36" aria-hidden="true"><path d="M16 2C25 8 27 22 16 34C5 22 7 8 16 2z" fill="#9a5a2c" stroke="${INK}" stroke-width="2.4"/>` +
     `<path d="M9 13l7 4 7-4M8 20l8 5 8-5M10 27l6 4 6-4" stroke="${INK}" stroke-width="1.8" fill="none"/></svg>`,
