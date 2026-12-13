@@ -23,8 +23,8 @@ import type { Rng } from '../../sim/rng';
 import { applyStylized } from '../materials';
 import { heightShade, kitMaterial, makeNoise2, mergeParts, paint, smooth } from './shared';
 
-const TRUNK_SEGMENTS = 18;
-const LEAF_CARDS = 70;
+const TRUNK_SEGMENTS = 28;
+const LEAF_CARDS = 210;
 
 export interface TreeOptions {
   height: number;
@@ -66,7 +66,7 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
 
   // Trunk: a lathe profile with a root flare and taper, bulged by low-frequency noise.
   const pts: Vector2[] = [];
-  const steps = 14;
+  const steps = 22;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const r = o.trunkRadius * (1 + 1.1 * Math.exp(-t * 10)) * (1 - 0.4 * t);
@@ -81,12 +81,15 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
     const y = pos.getY(i);
     const z = pos.getZ(i);
     const a = Math.atan2(z, x);
-    const k = 1 + 0.14 * noise(a, y * 0.9);
+    const k =
+      1 +
+      0.16 * noise(Math.cos(a) * 2 + Math.sin(a), y * 0.6) +
+      0.075 * Math.cos(7 * a + y * 1.2);
     pos.setXYZ(i, x * k + leanAt(Math.max(0, y)), y, z * k);
     uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(circumference * 0.5)), y * 0.5);
   }
   trunk.computeVertexNormals();
-  const bark = kitMaterial('bark', { color: '#8a6a52', map: 'bark' });
+  const bark = kitMaterial('bark', { color: '#cba389', map: 'bark' });
   const trunkMesh = new Mesh(trunk, bark);
   trunkMesh.castShadow = true;
   trunkMesh.receiveShadow = true;
@@ -120,7 +123,7 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
   const blobCenters: Vector3[] = [crown.clone().add(new Vector3(0, canopyR * 0.6, 0))];
   for (let i = 0; i < branchCount; i++) {
     const a = rng.range(0, Math.PI * 2);
-    const y0 = trunkTop * rng.range(0.7, 0.95);
+    const y0 = trunkTop * rng.range(0.42, 0.78);
     const start = new Vector3(leanAt(y0), y0, 0);
     const end = crown
       .clone()
@@ -134,8 +137,8 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
     const mid = start
       .clone()
       .lerp(end, 0.5)
-      .add(new Vector3(0, canopyR * 0.25, 0));
-    roots.push(taperedTube(new CatmullRomCurve3([start, mid, end]), o.trunkRadius * 0.35, 8));
+      .add(new Vector3(Math.cos(a) * canopyR * 0.27, -canopyR * 0.24, 0));
+    roots.push(taperedTube(new CatmullRomCurve3([start, mid, end]), o.trunkRadius * 0.56, 12));
     blobCenters.push(end);
   }
   const woody = mergeWoody(roots);
@@ -160,11 +163,21 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
         ),
     );
   }
-  const greens = ['#5aa13c', '#6bb43f', '#78bd45', '#4f9a3a'];
+  const greens = ['#6eac36', '#a1bd39', '#80bc3e', '#389763'];
   const base = new Color(greens[rng.int(0, greens.length)]);
+  const radii: number[] = [];
   const blobs = blobCenters.map((c) => {
     const r = canopyR * rng.range(0.55, 0.85);
-    const g = new IcosahedronGeometry(r, 3);
+    radii.push(r);
+    const g = new IcosahedronGeometry(r, 4);
+    const points = g.getAttribute('position');
+    for (let i = 0; i < points.count; i++) {
+      const x = points.getX(i),
+        y = points.getY(i),
+        z = points.getZ(i);
+      const k = 1 + 0.23 * noise(2 * x + z + c.x, 2 * y - z + c.y);
+      points.setXYZ(i, x * k, y * k, z * k);
+    }
     g.scale(1, rng.range(0.8, 0.95), 1);
     g.translate(c.x, c.y, c.z);
     return g;
@@ -173,7 +186,18 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
   paint(canopyGeo, base.clone().offsetHSL(rng.range(-0.02, 0.02), 0, rng.range(-0.03, 0.03)));
   canopyGeo.computeBoundingBox();
   const cb = canopyGeo.boundingBox;
-  if (cb) heightShade(canopyGeo, cb.min.y, cb.max.y, 0.72);
+  if (cb) heightShade(canopyGeo, cb.min.y, cb.max.y, 0.55);
+  const colors = canopyGeo.getAttribute('color');
+  const points = canopyGeo.getAttribute('position');
+  for (let i = 0; i < points.count; i++) {
+    const variation = noise(points.getX(i) * 3, points.getY(i) * 3 + points.getZ(i));
+    colors.setXYZ(
+      i,
+      colors.getX(i) * (1 + variation * 0.95),
+      colors.getY(i) * (1 + variation * 0.55),
+      colors.getZ(i) + 0.025,
+    );
+  }
   const canopy = new Mesh(
     canopyGeo,
     kitMaterial('canopy', { vertexColors: true, roughness: 0.9, rim: 0.12 }),
@@ -189,12 +213,13 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
   const up = new Vector3(0, 1, 0);
   const tint = new Color();
   for (let i = 0; i < LEAF_CARDS; i++) {
-    const c = blobCenters[rng.int(0, blobCenters.length)] ?? crown;
-    const dir = new Vector3(rng.range(-1, 1), rng.range(-0.4, 1), rng.range(-1, 1)).normalize();
-    const p = c.clone().addScaledVector(dir, canopyR * rng.range(0.6, 0.85));
+    const index = rng.int(0, blobCenters.length);
+    const c = blobCenters[index] ?? crown;
+    const dir = new Vector3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)).normalize();
+    const p = c.clone().addScaledVector(dir, (radii[index] ?? canopyR) * 0.9);
     q.setFromUnitVectors(up, dir);
-    const s = rng.range(0.9, 1.6) * (o.height / 9);
-    m.compose(p, q, new Vector3(s, s, s));
+    const s = rng.range(1.1, 2.1) * (o.height / 9);
+    m.compose(p, q, new Vector3(1.65 * s, s, s));
     leaves.setMatrixAt(i, m);
     leaves.setColorAt(
       i,
@@ -208,7 +233,7 @@ export function makeTree(rng: Rng, o: TreeOptions): Object3D {
 }
 
 /** A tube along a curve that tapers from `radius` to a point. */
-function taperedTube(
+export function taperedTube(
   curve: CatmullRomCurve3,
   radius: number,
   segments: number,

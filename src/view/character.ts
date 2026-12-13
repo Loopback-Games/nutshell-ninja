@@ -79,6 +79,8 @@ export class CharacterView<K extends string = AnimKey> {
         SUBCLIP_FPS,
       );
       const clip = stripRootMotion(sub, rest, r.pin ?? 'xz');
+      // The procedural tail owns rotation, including during crossfades.
+      clip.tracks = clip.tracks.filter((t) => !/^tail_0[1-5]\.quaternion$/.test(t.name));
       const action = this.mixer.clipAction(clip);
       action.setLoop(r.loop ? LoopRepeat : LoopOnce, Infinity);
       action.clampWhenFinished = !r.loop;
@@ -106,6 +108,11 @@ export class CharacterView<K extends string = AnimKey> {
     next.play();
     if (prev && prev !== next) prev.crossFadeTo(next, opts.fade ?? 0.12, false);
     this.current = key;
+  }
+
+  setPlaybackRate(rate: number): void {
+    const action = this.current && this.actions.get(this.current);
+    if (action) action.timeScale = rate;
   }
 
   setPose(x: number, y: number, facing: 1 | -1): void {

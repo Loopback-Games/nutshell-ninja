@@ -34,6 +34,9 @@ You can change it under Settings; the change applies to the next run.
 | Swap weapon             | `Q`                | D-pad ▲    |
 | Pause                   | `Esc`              | Start      |
 
+If RT pauses and RB throws bombs, choose **Settings → Gamepad → Linux raw**. Auto uses
+that layout for unmapped pads with at least 15 buttons. Choose Standard to override it.
+
 Tap block just before a hit lands to parry. A parry opens a slow-motion counter window, and it
 is the way through the badger's final phase on Ninja.
 
@@ -103,7 +106,7 @@ tests         Vitest suites, Playwright specs, bot-made replays
 - **Characters:**
   - Hazel and the Bramble Badger are the project owner's own designs, made in the Tripo studio.
   - They were prepared for the game with `tools/blender/prepare_skinned.py`.
-  - Hazel's tail gets its own bone chain, driven by a spring.
+  - Hazel's tail gets its own bone chain, with a damped bend that follows her speed.
 - **Textures, backdrops and title art:** generated with the Codex CLI. Prompts and processing are
   in [`assets/art/PROVENANCE.md`](assets/art/PROVENANCE.md).
 - **Code-built:** the trees, brambles, enemies, effects, sounds and music.

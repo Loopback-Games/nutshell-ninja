@@ -95,6 +95,13 @@ function ndc(cam: PerspectiveCamera, x: number, y: number): Vector3 {
 }
 
 describe('SideCamera', () => {
+  it('survives repeated frame timestamps and resumes tracking', () => {
+    const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
+    const side = new SideCamera(cam);
+    for (const dt of [1 / 60, 0, 0, 1 / 60]) side.follow({ x: 3, y: 0 }, 1, 0, dt);
+    expect(Math.abs(ndc(cam, 3, 0.8).y)).toBeLessThan(1);
+    expect(side.distance).toBe(12.5);
+  });
   it('keeps a second focus, like the boss, in frame', () => {
     const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
     const side = new SideCamera(cam);

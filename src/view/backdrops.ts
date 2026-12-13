@@ -62,6 +62,20 @@ export class Backdrops {
         depthWrite: false,
         fog: spec.fog,
       });
+      // Painted layers already contain aerial perspective. Use a shorter fog path
+      // so the distant tree line retains the painting's internal detail.
+      if (spec.fog)
+        mat.onBeforeCompile = (shader) => {
+          shader.vertexShader = shader.vertexShader.replace(
+            '#include <fog_vertex>',
+            `
+          #include <fog_vertex>
+          #ifdef USE_FOG
+            vFogDepth *= 0.46;
+          #endif
+        `,
+          );
+        };
       const mesh = new Mesh(geo, mat);
       mesh.layers.set(FX_LAYER);
       mesh.renderOrder = -10 + i;

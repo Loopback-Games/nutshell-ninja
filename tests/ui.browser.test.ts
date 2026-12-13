@@ -114,6 +114,28 @@ describe('Ui', () => {
     expect(ui.screen).toBe('playing');
   });
 
+  it('raw RT stays in gameplay while raw Start pauses', () => {
+    let index = 9;
+    const { ui } = setup({
+      getPads: () => [
+        {
+          mapping: '',
+          axes: [],
+          buttons: Array.from({ length: 17 }, (_, i) => ({
+            pressed: i === index,
+            value: i === index ? 1 : 0,
+          })),
+        } as unknown as Gamepad,
+      ],
+    });
+    ui.play();
+    ui.update();
+    expect(ui.screen).toBe('playing');
+    index = 11;
+    ui.update();
+    expect(ui.screen).toBe('paused');
+  });
+
   it('gamepad Start pauses, and the same held Start does not resume', () => {
     let pressed: number[] = [];
     const pad = () => ({

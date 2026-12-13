@@ -1,8 +1,9 @@
 import {
+  MathUtils,
   BackSide,
   BufferAttribute,
   Color,
-  FogExp2,
+  Fog,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -10,7 +11,6 @@ import {
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
-  SkinnedMesh,
   SphereGeometry,
   TextureLoader,
   Vector2,
@@ -23,10 +23,11 @@ import { sandbox } from './levels/sandbox';
 import { whisperingOaks } from './levels/whispering-oaks';
 import { FixedLoop } from './sim/loop';
 import { Rng } from './sim/rng';
+import { TUNING } from './sim/tuning';
 import { Sim } from './sim/sim';
 import { AMMO_KINDS, PROJECTILE_KINDS } from './sim/throwables';
 import { animForPlayer } from './view/anim-select';
-import { CAMERA_DISTANCE, SideCamera } from './view/camera';
+import { SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
 import { Backdrops } from './view/backdrops';
 import { EnemyViews } from './view/enemies';
@@ -40,15 +41,15 @@ import { warmUp } from './view/warmup';
 import { PickupsView } from './view/pickups';
 import { RESPAWN_FADE_TICKS } from './sim/sim';
 import { buildDressing } from './view/kit/dressing';
+import { breezeTime } from './view/kit/flora';
 import { buildGround } from './view/kit/ground';
 import { setKitTextures } from './view/kit/shared';
-import { makeGodRays, Particles, setGodRayStrength } from './view/particles';
+import { followGodRays, makeGodRays, Particles, setGodRayStrength } from './view/particles';
 import { moodAt } from './view/mood';
 import { Fx } from './view/fx';
 import { HAZEL_CLIPS } from './view/clip-map';
 import { createLighting } from './view/lighting';
 import { stylizeTree } from './view/materials';
-import { addOutline } from './view/outline';
 import { PerfOverlay, rendererName } from './view/perf';
 import { PostStack } from './view/post';
 import { isPreset, presetForRenderer, QUALITY } from './view/quality';
@@ -218,15 +219,10 @@ async function boot(): Promise<void> {
   for (const p of particles) scene.add(p.object);
   const rays = makeGodRays(8);
   scene.add(rays);
-  const hazel = new CharacterView(gltf, HAZEL_CLIPS);
-  stylizeTree(hazel.root, { rimStrength: 0.45, rimColor: new Color('#ffe2b8') });
-  if (quality.outlines) {
-    const skinned: SkinnedMesh[] = [];
-    gltf.scene.traverse((o) => {
-      if (o instanceof SkinnedMesh) skinned.push(o);
-    });
-    for (const m of skinned) addOutline(m, 0.008);
-  }
+  const hazel = new CharacterView(gltf, HAZEL_CLIPS, { towardCamera: 0.22 });
+  // Idle soles sit 0.012 below the origin and the moss rises 0.03 above collision.
+  gltf.scene.position.y += 0.045;
+  stylizeTree(hazel.root, { rimStrength: 0.32, rimPower: 2.3, rimColor: new Color('#ffe2b8') });
   scene.add(hazel.root);
 
   const badger = await loadBadgerView(quality.outlines);
@@ -259,7 +255,8 @@ async function boot(): Promise<void> {
   const sfx = new Sfx(actx, sfxGain);
   const music = new Music(actx, musicGain, new Rng(7));
   const director = new MusicDirector();
-  const applyVolumes = (s: Settings) => {
+  const applySettings = (s: Settings) => {
+    input.layout = s.layout;
     master.gain.value = s.master;
     musicGain.gain.value = s.music * 0.7;
     sfxGain.gain.value = s.sfx;
@@ -330,10 +327,10 @@ async function boot(): Promise<void> {
     onQuitToTitle: () => newRun(ui.settings.difficulty),
     onRestartCheckpoint: () => sim.restartFromCheckpoint(),
     // Difficulty and quality apply on the next run; volumes apply at once.
-    onSettings: applyVolumes,
+    onSettings: applySettings,
     onNav: (k) => sfx.play(k === 'move' ? 'uiMove' : 'uiSelect', { gain: 0.6 }),
   });
-  applyVolumes(ui.settings);
+  applySettings(ui.settings);
   // A hidden tab pauses the game rather than letting the world run on without the player.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) ui.pause();
@@ -355,6 +352,8 @@ async function boot(): Promise<void> {
     throwables.afterStep(sim);
     for (const e of sim.drainEvents()) {
       if (e.type === 'respawn') {
+        prev.copy(curr);
+        sideCam.reset();
         // The sim already ignores buttons held through the fade; keep the sampler in step.
         input.rebaseline();
         fadeIn = 1;
@@ -397,6 +396,10 @@ async function boot(): Promise<void> {
       const p = sim.player;
       const anim = animForPlayer(p);
       hazel.play(anim.key, { restart: anim.restart });
+      if (anim.key === 'run')
+        hazel.setPlaybackRate(
+          MathUtils.clamp(Math.abs(p.body.vx) / TUNING.runSpeed, 0.45, 1.0),
+        );
       hazel.setPose(x, y, p.facing);
       // The lock clamps the view, not the floor: leave the usual framing below the ground.
       const a = sim.arenaLocked;
@@ -405,7 +408,8 @@ async function boot(): Promise<void> {
       sideCam.follow({ x, y }, p.facing, p.body.vy, frameDt, boss && { x: boss.x, y: boss.y });
       camera.position.add(fx.shakeOffset);
       backdrops.update(camera);
-      rays.position.set(camera.position.x * 0.6, camera.position.y - 2, 0);
+      followGodRays(rays, camera.position.x, camera.position.y);
+      breezeTime.value += frameDt;
       for (const pt of particles) pt.update(frameDt, camera);
       enemies.render(
         sim,
@@ -420,10 +424,11 @@ async function boot(): Promise<void> {
       fade.style.opacity = String(Math.max(out, fadeIn));
       lights.follow(camera.position.x, y);
       const mood = moodAt(level.sections, camera.position.x);
-      if (scene.fog instanceof FogExp2) {
+      if (scene.fog instanceof Fog) {
         scene.fog.color.setHex(mood.fog);
         // Pulling back for a boss fight should not haze the play lane.
-        scene.fog.density = mood.fogDensity * Math.min(1, CAMERA_DISTANCE / sideCam.distance);
+        scene.fog.near = sideCam.distance;
+        scene.fog.far = sideCam.distance + 0.4 / mood.fogDensity;
       }
       if (scene.background instanceof Color) scene.background.setHex(mood.fog);
       // Presets without bossAo trade ambient occlusion for frame time in the busiest fight.
@@ -496,7 +501,7 @@ async function boot(): Promise<void> {
   let last = performance.now();
   let frameDt = 1 / 60;
   renderer.setAnimationLoop((now: number) => {
-    frameDt = Math.min(0.1, (now - last) / 1000);
+    frameDt = MathUtils.clamp((now - last) / 1000, 0, 0.1);
     last = now;
     ui.update();
     if (navigator.getGamepads().some((p) => p?.buttons.some((b) => b.pressed))) unlock();

@@ -79,6 +79,7 @@ describe('save data', () => {
     const d = defaultSave().settings;
     expect(save.settings).toEqual({
       difficulty: 'ninja',
+      layout: d.layout,
       preset: d.preset,
       master: d.master,
       music: 0.25,
@@ -91,7 +92,14 @@ describe('save data', () => {
     const s = new MemoryStorage();
     const save: SaveData = {
       version: 1,
-      settings: { difficulty: 'story', preset: 'medium', master: 0.5, music: 0.3, sfx: 0.9 },
+      settings: {
+        layout: 'linux',
+        difficulty: 'story',
+        preset: 'medium',
+        master: 0.5,
+        music: 0.3,
+        sfx: 0.9,
+      },
       best: {
         'whispering-oaks': {
           timeTicks: 40000,
@@ -136,6 +144,13 @@ describe('promptText', () => {
 });
 
 describe('run results', () => {
+  it('returns a fall below the level to the checkpoint', () => {
+    const sim = new Sim(arena(), 'normal', 1);
+    sim.player.body.y = sim.level.bounds.minY - 1;
+    expect(new Pad(sim).run(RESPAWN_FADE_TICKS + 4)).toContain('respawn');
+    expect(sim.player.body.y).toBe(sim.checkpoint.y);
+    expect(sim.deaths).toBe(1);
+  });
   it('a KO counts a death; restarting from a checkpoint does not', () => {
     const sim = new Sim(arena(), 'normal', 1);
     const pad = new Pad(sim);

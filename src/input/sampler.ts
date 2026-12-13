@@ -1,3 +1,4 @@
+import { buttonDown, type PadLayout } from './gamepad';
 import {
   ACTION_BIT,
   KEY_BINDINGS,
@@ -8,8 +9,6 @@ import {
 
 const STICK_X_DEAD = 0.25;
 const STICK_Y_DEAD = 0.5;
-const TRIGGER_ON = 0.5;
-const BOMB_BUTTON = 7;
 
 /**
  * Turns keyboard events and polled gamepads into one InputFrame per sim tick. Every connected
@@ -17,6 +16,7 @@ const BOMB_BUTTON = 7;
  * the first. This is the browser-only half of input; the sim never sees a DOM event.
  */
 export class InputSampler {
+  layout: PadLayout = 'auto';
   lastDevice: 'keyboard' | 'gamepad' = 'keyboard';
   private readonly keys = new Set<string>();
   private prevHeld = 0;
@@ -75,14 +75,13 @@ export class InputSampler {
     for (const pad of this.getPads()) {
       if (!pad) continue;
       let active = false;
-      pad.buttons.forEach((b, i) => {
+      for (let i = 0; i < 16; i++) {
         const a = PAD_BUTTONS[i];
-        const on = i === BOMB_BUTTON ? b.value > TRIGGER_ON || b.pressed : b.pressed;
-        if (a && on) {
+        if (a && buttonDown(pad, i, this.layout)) {
           held |= ACTION_BIT[a];
           active = true;
         }
-      });
+      }
       const sx = pad.axes[0] ?? 0;
       const sy = pad.axes[1] ?? 0;
       if (Math.abs(sx) > STICK_X_DEAD) {

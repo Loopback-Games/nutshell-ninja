@@ -215,6 +215,11 @@ export class Sim {
       }
       return;
     }
+    if (p.body.y < this.level.bounds.minY) {
+      this.deaths++;
+      this.startRespawn(true);
+      return;
+    }
     collectPickups(this);
     touchCheckpoints(this);
     this.touchTriggers();

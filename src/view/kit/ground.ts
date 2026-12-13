@@ -2,10 +2,15 @@ import {
   BufferAttribute,
   BoxGeometry,
   CanvasTexture,
+  CatmullRomCurve3,
   ConeGeometry,
   CylinderGeometry,
   ExtrudeGeometry,
   Group,
+  Color,
+  IcosahedronGeometry,
+  InstancedMesh,
+  Object3D,
   Mesh,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
@@ -17,7 +22,6 @@ import {
   Shape,
   Vector3,
   type BufferGeometry,
-  type Object3D,
   type Texture,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -26,8 +30,9 @@ import type { Collider } from '../../sim/collision';
 import { bankHeight, BANK_Z, floorUnder, isOverhang } from '../../levels/scatter';
 import { Rng } from '../../sim/rng';
 import { applyStylized } from '../materials';
+import { taperedTube } from './tree';
 import { makeLog } from './log';
-import { worldUV } from './shared';
+import { kitMaterial, worldUV } from './shared';
 
 export type GroundTextures = Record<
   'dirt' | 'moss' | 'bark' | 'leaf_litter' | 'stone',
@@ -54,6 +59,27 @@ function material(
   return m;
 }
 
+function sunlitMoss(map: Texture): MeshStandardMaterial {
+  const m = material(map, '#d8f0b0', 0.95);
+  // Project patches of sunlight onto the moss in world coordinates.
+  const base = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (shader, renderer) => {
+    base(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `
+        #include <map_fragment>
+        vec2 p = vMapUv;
+        float shade = sin(3.1*p.x+2.0*p.y)+cos(4.3*p.y-1.7*p.x)
+          +0.6*sin(9.0*p.x+sin(9.2*p.y))+0.3*cos(22.0*p.y+12.0*p.x);
+        diffuseColor.rgb *= mix(vec3(0.35,0.52,0.66),vec3(1.4,1.25,0.86),smoothstep(-0.8,0.85,shade));
+      `,
+    );
+  };
+  m.customProgramCacheKey = () => 'sunlit-moss';
+  return m;
+}
+
 /** Darkens soil with depth below its top so the front face reads as earth, not a flat wall. */
 function soilGradient(g: BufferGeometry, top: number): void {
   const pos = g.getAttribute('position');
@@ -69,6 +95,61 @@ function shaded(g: BufferGeometry, m: MeshStandardMaterial, uvScale: number): Me
   if (!g.getAttribute('normal')) g.computeVertexNormals();
   worldUV(g, uvScale);
   const mesh = new Mesh(g, m);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Break up the exposed soil with trailing leaves and stones embedded in the bank. */
+function dressBank(
+  minX: number,
+  maxX: number,
+  top: number,
+  depth: number,
+  rng: Rng,
+): InstancedMesh {
+  const count = Math.ceil((maxX - minX) * 6);
+  const mesh = new InstancedMesh(
+    new IcosahedronGeometry(1, 1),
+    kitMaterial('bank', { rim: 0.04 }),
+    count,
+  );
+  const pose = new Object3D();
+  const tint = new Color();
+  let x = minX;
+  let remaining = 0;
+  let length = 0;
+  const gold = new Color('#a7bd41');
+  const sandstone = new Color('#8e6252');
+  for (let i = 0; i < count; i++) {
+    if (remaining === 0) {
+      x = rng.range(minX, maxX);
+      length = rng.next() < 0.45 ? rng.int(3, 11) : 0;
+      remaining = length;
+    }
+    const leaf = remaining > 0;
+    if (leaf) {
+      const side = remaining % 2 ? 1 : -1;
+      const t = length - remaining;
+      const scale = rng.range(0.8, 1.2) * (1 - (0.45 * t) / length);
+      x += rng.range(-0.03, 0.03);
+      pose.position.set(x + side * 0.045, top - 0.1 - t * 0.073, GROUND_FRONT_Z + 0.075);
+      pose.scale.set(0.066 * scale, 0.126 * scale, 0.033);
+      pose.rotation.z = side * rng.range(0.4, 1.1);
+      remaining--;
+    } else {
+      pose.position.set(
+        x,
+        top - rng.range(0.34, Math.max(0.34, Math.min(depth, 2.4))),
+        GROUND_FRONT_Z - 0.065,
+      );
+      pose.scale.set(rng.range(0.09, 0.31), rng.range(0.05, 0.15), 0.1);
+      pose.rotation.z = rng.range(-0.45, 0.45);
+    }
+    pose.updateMatrix();
+    mesh.setMatrixAt(i, pose.matrix);
+    tint.set(leaf ? '#267138' : '#482f38').lerp(leaf ? gold : sandstone, rng.next());
+    mesh.setColorAt(i, tint);
+  }
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -206,15 +287,48 @@ function overhang(
   const roots: BufferGeometry[] = [];
   for (let i = 0; i < n; i++) {
     const len = rng.range(0.35, 1) * maxLen;
-    const root = new ConeGeometry(rng.range(0.03, 0.07), len, 5);
-    root.rotateX(Math.PI);
-    root.rotateZ(rng.range(-0.3, 0.3));
-    root.translate(
-      minX + rng.range(0.2, w - 0.2),
-      minY - len / 2 + 0.05,
-      rng.range(OVERHANG_BACK_Z + 1, 0.9),
+    const x = rng.range(minX + 0.2, maxX - 0.2);
+    const z = rng.range(OVERHANG_BACK_Z + 1, buried ? -0.8 : 0.9);
+    roots.push(
+      taperedTube(
+        new CatmullRomCurve3([
+          new Vector3(x, minY + 0.08, z),
+          new Vector3(x + 0.13 * len, minY - 0.4 * len, z + 0.1),
+          new Vector3(x - 0.24 * len, minY - len, z),
+        ]),
+        rng.range(0.04, 0.1),
+        6,
+      ),
     );
-    roots.push(root);
+  }
+  // Thick roots weave over the cut face and turn back into it above the opening.
+  const count = Math.ceil(w * 2.5);
+  for (let i = 0; i < count; i++) {
+    const x = minX + ((i + rng.range(0.1, 0.9)) * w) / count;
+    const side = rng.range(-1, 1);
+    const z = GROUND_FRONT_Z;
+    const base = minY + rng.range(0.19, buried ? 0.75 : 1.65);
+    roots.push(
+      taperedTube(
+        new CatmullRomCurve3([
+          new Vector3(x + side * 0.62, Math.min(maxY, base + rng.range(1.85, 2.6)), z - 0.38),
+          new Vector3(
+            x + side * rng.range(-0.55, 0.7),
+            base + rng.range(1.05, 1.6),
+            z + rng.range(0, 0.18),
+          ),
+          new Vector3(
+            x + side * rng.range(-0.15, 0.55),
+            base + rng.range(0.32, 0.85),
+            z + rng.range(0.03, 0.21),
+          ),
+          new Vector3(x, base, z + 0.1),
+          new Vector3(x - side * 0.34, base - 0.12, z - 0.32),
+        ]),
+        rng.range(0.12, 0.39),
+        18,
+      ),
+    );
   }
   const merged = roots.length > 0 ? mergeGeometries(roots) : null;
   if (merged) g.add(shaded(merged, bark, 0.5));
@@ -233,10 +347,10 @@ export function buildGround(
 ): Object3D {
   const root = new Group();
   root.name = 'ground';
-  const soil = material(textures.dirt, '#8f6a56', 0.9, true);
+  const soil = material(textures.dirt, '#936f63', 0.9, true, 0);
   // Tunnel earth is seen from below at grazing angles, where a rim would glow; it gets none.
   const earth = material(textures.dirt, '#6e5244', 0.95, true, 0);
-  const grass = material(textures.moss, '#d8f0b0', 0.95);
+  const grass = sunlitMoss(textures.moss);
   const litter = material(textures.leaf_litter, '#f2e2c8', 0.95);
   const cliff = material(textures.stone, '#b8a896', 0.85);
   const bark = material(textures.bark, '#c9a68a', 0.9);
@@ -310,7 +424,10 @@ export function buildGround(
         block.dispose();
         continue;
       }
-      if (!isWall) soilGradient(block, maxY);
+      if (!isWall) {
+        soilGradient(block, maxY);
+        g.add(dressBank(minX, maxX, maxY, h, new Rng(minX * 731 + maxY * 61)));
+      }
       g.add(shaded(block, isWall ? cliff : soil, 0.3));
       const lip = new RoundedBoxGeometry(w + 0.12, LIP, depth + 0.12, 2, 0.09);
       lip.translate(cx, maxY + LIP_RISE - LIP / 2, zMid);

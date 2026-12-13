@@ -1,3 +1,4 @@
+import { SIM_HZ } from '../sim/loop';
 import type { Player } from '../sim/player';
 import type { AnimKey } from './clip-map';
 
@@ -18,7 +19,10 @@ export function animForPlayer(p: Player): { key: AnimKey; restart: boolean } {
   }
   switch (p.state) {
     case 'idle':
-      return { key: 'idle', restart: false };
+      return {
+        key: p.stateTicks % (24 * SIM_HZ) >= 9 * SIM_HZ ? 'idleLook' : 'idle',
+        restart: false,
+      };
     case 'run':
       return { key: 'run', restart: false };
     case 'jump':

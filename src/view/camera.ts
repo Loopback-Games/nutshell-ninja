@@ -31,6 +31,7 @@ class Follow {
   private lastTarget: number | null = null;
 
   step(target: number, dt: number): void {
+    if (dt <= 0) return;
     const last = this.lastTarget;
     // A teleport (respawn, boss spawn) is not motion: following its velocity would overshoot.
     const tv = last === null || Math.abs(target - last) > TELEPORT ? 0 : (target - last) / dt;

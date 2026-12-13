@@ -55,7 +55,17 @@ export function buildDressing(items: LevelDef['dressing'], rng: Rng): Object3D {
       const mat: Material = isFlora(kind)
         ? floraMaterial(kind)
         : kitMaterial('rock', { color: '#c9c3b8', map: 'stone' });
-      root.add(instanced(kind, geo, mat, list));
+      // Cull distant thickets as a group instead of drawing the whole forest.
+      if (kind === 'bush' || kind === 'grassTuft' || kind === 'flower') {
+        const strips = new Map<number, DressingItem[]>();
+        for (const item of list) {
+          const strip = Math.floor(item.x / 24);
+          const items = strips.get(strip) ?? [];
+          items.push(item);
+          strips.set(strip, items);
+        }
+        for (const strip of strips.values()) root.add(instanced(kind, geo, mat, strip));
+      } else root.add(instanced(kind, geo, mat, list));
       continue;
     }
     for (const it of list) {
@@ -65,7 +75,7 @@ export function buildDressing(items: LevelDef['dressing'], rng: Rng): Object3D {
         obj = makeTree(r, {
           height: 9 * it.scale,
           trunkRadius: 0.55 * it.scale,
-          lean: r.range(-0.08, 0.08),
+          lean: r.range(-0.27, 0.27),
         });
       } else if (kind === 'log') {
         const radius = 0.32 * it.scale;
@@ -111,8 +121,8 @@ function instanced(
     q.setFromEuler(e.set(0, r.range(0, Math.PI * 2), 0));
     m.compose(new Vector3(it.x, it.y, it.z), q, new Vector3(s, s, s));
     mesh.setMatrixAt(i, m);
-    const k = r.range(0.85, 1.1);
-    mesh.setColorAt(i, c.setRGB(k, k * r.range(0.95, 1.05), k));
+    const k = r.range(0.82, 1.2);
+    mesh.setColorAt(i, c.setRGB(k * r.range(0.74, 1.24), k, k * r.range(0.8, 1.4)));
   });
   mesh.castShadow = kind === 'rock';
   mesh.receiveShadow = true;

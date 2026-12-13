@@ -35,6 +35,37 @@ describe('InputSampler', () => {
     s.dispose();
   });
 
+  it.each([
+    [0, 'jump'],
+    [1, 'dodge'],
+    [3, 'light'],
+    [4, 'heavy'],
+    [6, 'block'],
+    [7, 'shuriken'],
+    [9, 'bomb'],
+    [11, 'pause'],
+  ] as const)('maps raw button %i to %s alone', (index, action) => {
+    const raw = { ...pad([index]), mapping: '' };
+    const s = sampler(() => [raw]);
+    expect(s.sample().held).toBe(ACTION_BIT[action]);
+    s.dispose();
+  });
+
+  it('keeps the standard shoulders, trigger and Start', () => {
+    const s = sampler(() => [pad([4, 5, 7, 9])]);
+    expect(s.sample().held).toBe(
+      ACTION_BIT.block | ACTION_BIT.shuriken | ACTION_BIT.bomb | ACTION_BIT.pause,
+    );
+    s.dispose();
+  });
+
+  it('allows a raw layout override and reads the D-pad hat', () => {
+    const reported = pad([9], [0, 0, 0, 0, 0, 0, -1, 0]);
+    const s = sampler(() => [reported]);
+    s.layout = 'linux';
+    expect(s.sample().held).toBe(ACTION_BIT.bomb | ACTION_BIT.left);
+    s.dispose();
+  });
   it('two pads merge', () => {
     const s = sampler(() => [pad([0]), pad([2])]);
     const f = s.sample();

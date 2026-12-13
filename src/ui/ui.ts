@@ -1,3 +1,4 @@
+import { buttonDown } from '../input/gamepad';
 import './ui.css';
 import type { Difficulty } from '../sim/difficulty';
 import type { RunResults } from '../sim/results';
@@ -180,7 +181,8 @@ export class Ui {
     const now = new Set<Nav>();
     for (const pad of this.hooks.getPads()) {
       if (!pad) continue;
-      for (const [i, nav] of PAD_NAV) if (pad.buttons[i]?.pressed) now.add(nav);
+      for (const [i, nav] of PAD_NAV)
+        if (buttonDown(pad, i, this.settings.layout)) now.add(nav);
       const [sx = 0, sy = 0] = pad.axes;
       if (sy < -STICK) now.add('up');
       if (sy > STICK) now.add('down');

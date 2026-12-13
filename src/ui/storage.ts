@@ -1,8 +1,10 @@
+import { LAYOUTS, type PadLayout } from '../input/gamepad';
 import type { Difficulty } from '../sim/difficulty';
 import type { Rank } from '../sim/results';
 import type { Preset } from '../view/quality';
 
 export interface Settings {
+  layout: PadLayout;
   difficulty: Difficulty;
   preset: Preset | 'auto';
   master: number;
@@ -31,7 +33,14 @@ const RANKS: readonly Rank[] = ['D', 'C', 'B', 'A', 'S'];
 export function defaultSave(): SaveData {
   return {
     version: 1,
-    settings: { difficulty: 'normal', preset: 'auto', master: 0.8, music: 0.6, sfx: 0.8 },
+    settings: {
+      layout: 'auto',
+      difficulty: 'normal',
+      preset: 'auto',
+      master: 0.8,
+      music: 0.6,
+      sfx: 0.8,
+    },
     best: {},
   };
 }
@@ -75,6 +84,7 @@ export function loadSave(storage: Storage): SaveData {
   const d = save.settings;
   const s = isRecord(raw.settings) ? raw.settings : {};
   save.settings = {
+    layout: oneOf(s.layout, LAYOUTS, d.layout),
     difficulty: oneOf(s.difficulty, DIFFICULTIES, d.difficulty),
     preset: oneOf(s.preset, PRESETS, d.preset),
     master: volume(s.master, d.master),

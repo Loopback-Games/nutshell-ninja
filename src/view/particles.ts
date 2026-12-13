@@ -86,7 +86,14 @@ export class Particles {
       });
     }
     if (kind === 'leaves') {
-      const leaf = new PlaneGeometry(0.09, 0.13);
+      const leaf = new PlaneGeometry(0.1, 0.19, 2, 4);
+      const vertices = leaf.getAttribute('position');
+      for (let i = 0; i < vertices.count; i++) {
+        const y = vertices.getY(i);
+        const x = vertices.getX(i) * (1 - (y / 0.095) ** 2);
+        vertices.setXYZ(i, x, y, Math.abs(x) * 0.42 + y * y * 2);
+      }
+      leaf.computeVertexNormals();
       const mat = new MeshStandardMaterial({
         color: '#ffffff',
         side: DoubleSide,
@@ -210,17 +217,31 @@ export function makeGodRays(count: number, seed = 11): Object3D {
       side: DoubleSide,
       fog: true,
     });
-    mat.userData.baseOpacity = rng.range(0.08, 0.16);
+    mat.userData.baseOpacity = rng.range(0.16, 0.28);
     mat.opacity = mat.userData.baseOpacity as number;
     const plane = new Mesh(new PlaneGeometry(w, h), mat);
     plane.layers.set(FX_LAYER);
     plane.geometry.translate(0, -h / 2, 0);
-    plane.position.set((i - count / 2) * rng.range(6, 9), rng.range(9, 13), rng.range(-12, -4));
+    plane.position.set(
+      (i - count / 2) * 6 + rng.range(-1.5, 1.5),
+      rng.range(9, 13),
+      rng.range(-12, -4),
+    );
     plane.rotation.z = rng.range(0.32, 0.45);
     plane.renderOrder = 5;
     root.add(plane);
   }
   return root;
+}
+
+/** Recycle shafts beyond the view so they keep their parallax throughout the level. */
+export function followGodRays(rays: Object3D, x: number, y: number): void {
+  rays.position.set(x * 0.6, y - 2, 0);
+  const span = rays.children.length * 6;
+  for (const shaft of rays.children) {
+    const offset = shaft.position.x + rays.position.x - x;
+    shaft.position.x -= Math.round(offset / span) * span;
+  }
 }
 
 /** Scales every shaft's opacity from its base; 0 hides the rays. */

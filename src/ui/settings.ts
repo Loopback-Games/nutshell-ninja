@@ -76,6 +76,16 @@ export function buildSettings(
       () => get().sfx,
       (sfx) => change({ sfx }),
     ),
+    cycler(
+      'Gamepad',
+      [
+        { value: 'auto', label: 'Auto' },
+        { value: 'standard', label: 'Standard' },
+        { value: 'linux', label: 'Linux raw' },
+      ] as const,
+      () => get().layout,
+      (layout) => change({ layout }),
+    ),
     action('Back', back),
   ];
   const left = el('div');

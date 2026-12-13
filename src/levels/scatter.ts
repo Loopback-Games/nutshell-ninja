@@ -123,6 +123,11 @@ export function scatterForest(colliders: readonly Collider[], o: ScatterOptions)
   for (let x = o.fromX; x < o.toX; x += rng.range(1.2, 2.6) / d) {
     put(rng.next() < 0.7 ? 'grassTuft' : 'flower', x, rng.range(0.9, 1.35), rng.range(0.7, 1));
   }
+  // Layered thickets hide the far edge of the terrain and soften the tree bases.
+  for (let x = o.fromX; x < o.toX; x += rng.range(1.2, 2.5) / d) {
+    put('bush', x, rng.range(-11, -6.8), rng.range(0.85, 2.25));
+    put('fern', x, rng.range(-5.8, -3.9), rng.range(1.1, 2.1));
+  }
   return out;
 }
 

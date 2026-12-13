@@ -1,4 +1,4 @@
-import { Color, DirectionalLight, FogExp2, HemisphereLight, type Scene } from 'three';
+import { Color, DirectionalLight, Fog, HemisphereLight, type Scene } from 'three';
 import type { QualitySettings } from './quality';
 
 const SHADOW_HALF = 12;
@@ -14,7 +14,7 @@ export interface Lighting {
 
 /** Warm key with a fitted soft shadow, cool sky fill, cool back rim and depth fog. */
 export function createLighting(scene: Scene, q: QualitySettings): Lighting {
-  scene.fog = new FogExp2(FOG_COLOR, 0.012);
+  scene.fog = new Fog(FOG_COLOR, 13, 52);
   scene.background = new Color(FOG_COLOR);
 
   const hemi = new HemisphereLight('#9cc8ff', '#5a4a32', 0.9);
