@@ -3,7 +3,15 @@ import { CollisionWorld } from '../src/sim/collision';
 import { Beetle } from '../src/sim/enemies/beetle';
 import { solid } from '../src/sim/level';
 import { Sim } from '../src/sim/sim';
-import { addAmmo, bombLaunchVelocity, INVENTORY_MAX, predictArc } from '../src/sim/throwables';
+import { Rng } from '../src/sim/rng';
+import {
+  addAmmo,
+  bombLaunchVelocity,
+  DROP_CHANCE,
+  INVENTORY_MAX,
+  predictArc,
+  rollDrop,
+} from '../src/sim/throwables';
 import { arena, Pad } from './helpers/pad';
 
 function setup(x: number) {
@@ -128,5 +136,42 @@ describe('throwables', () => {
     // p = 0.35 over 40 seeds; this range holds for the fixed seeds and catches 0 or 1.
     expect(drops).toBeGreaterThan(5);
     expect(drops).toBeLessThan(25);
+  });
+
+  it('a healing acorn drop heals and is taken even at full health', () => {
+    const { sim, pad } = setup(30);
+    const max = sim.player.maxHealth;
+    sim.player.health = max - 2;
+    sim.spawnDrop('acorn', sim.player.body.x, sim.player.body.y);
+    const events = pad.run(10);
+    expect(sim.player.health).toBe(max);
+    expect(events).toContain('pickup');
+    expect(sim.drops).toHaveLength(0);
+    sim.spawnDrop('acorn', sim.player.body.x, sim.player.body.y);
+    pad.run(10);
+    expect(sim.player.health).toBe(max);
+    expect(sim.drops).toHaveLength(0);
+  });
+
+  it('drops are only acorns or ammo, and acorns only when hurt', () => {
+    const kinds = (hurt: boolean) => {
+      const rng = new Rng(7);
+      const out: string[] = [];
+      for (let i = 0; i < 4000; i++) {
+        const k = rollDrop(rng, hurt);
+        if (k) out.push(k);
+      }
+      return out;
+    };
+    const healthy = kinds(false);
+    expect(healthy.length / 4000).toBeCloseTo(DROP_CHANCE, 1);
+    expect(healthy).not.toContain('acorn');
+    const hurt = kinds(true);
+    expect(hurt.length / 4000).toBeCloseTo(DROP_CHANCE, 1);
+    const share = hurt.filter((k) => k === 'acorn').length / hurt.length;
+    expect(share).toBeGreaterThan(0.4);
+    expect(share).toBeLessThan(0.6);
+    for (const k of hurt)
+      expect(['acorn', 'shurikens', 'chestnut', 'pinecone', 'puffball']).toContain(k);
   });
 });

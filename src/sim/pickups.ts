@@ -1,12 +1,10 @@
 import { bodyBox } from './body';
 import type { PickupKind, Vec2 } from './level';
 import type { Sim } from './sim';
-import { addAmmo, type AmmoKind } from './throwables';
+import { ACORN_HEAL, addAmmo, type AmmoKind } from './throwables';
 
 export const PICKUP_RADIUS = 0.6;
 export const BERRY_SCORE = 10;
-/** One acorn of health: two half-points. */
-export const ACORN_HEAL = 2;
 /** How close (horizontally) the player must come to a checkpoint post to light it. */
 export const CHECKPOINT_REACH = 0.6;
 

@@ -11,16 +11,15 @@ import { Rng } from './rng';
 import { StyleMeter } from './style';
 import { collectPickups, touchCheckpoints, type Checkpoint, type PickupState } from './pickups';
 import {
-  AMMO_KINDS,
-  AmmoDrop,
   CONFUSE_LINGER_TICKS,
-  DROP_CHANCE,
+  Drop,
   INVENTORY_START,
   PROJECTILE_HIT_BASE,
   Projectile,
   REFLECTED_STINGER,
-  type AmmoKind,
+  rollDrop,
   type Cloud,
+  type DropKind,
   type ProjectileKind,
 } from './throwables';
 
@@ -59,7 +58,7 @@ export class Sim {
   readonly actors: Actor[] = [];
   readonly projectiles: Projectile[] = [];
   readonly clouds: Cloud[] = [];
-  readonly drops: AmmoDrop[] = [];
+  readonly drops: Drop[] = [];
   readonly pickups: PickupState[];
   /** Score from berries. */
   score = 0;
@@ -146,8 +145,8 @@ export class Sim {
     return p;
   }
 
-  spawnDrop(kind: AmmoKind, x: number, y: number): AmmoDrop {
-    const d = new AmmoDrop(this.nextId++, kind, x, y);
+  spawnDrop(kind: DropKind, x: number, y: number): Drop {
+    const d = new Drop(this.nextId++, kind, x, y);
     this.drops.push(d);
     return d;
   }
@@ -189,10 +188,9 @@ export class Sim {
         this.defeatBoss();
         continue;
       }
-      if (this.rng.next() < DROP_CHANCE) {
-        const kind = AMMO_KINDS[this.rng.int(0, AMMO_KINDS.length)] ?? 'shurikens';
-        this.spawnDrop(kind, a.body.x, a.body.y + 0.2);
-      }
+      const p = this.player;
+      const kind = rollDrop(this.rng, p.health < p.maxHealth);
+      if (kind) this.spawnDrop(kind, a.body.x, a.body.y + 0.2);
     }
     // Iterate by index: a pinecone adds bomblets while the list is being updated.
     for (let i = 0; i < this.projectiles.length; i++) this.projectiles[i]?.update(this);

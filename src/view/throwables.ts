@@ -26,7 +26,7 @@ import {
   bombLaunchVelocity,
   CLOUD,
   predictArc,
-  type AmmoKind,
+  type DropKind,
   type ProjectileKind,
 } from '../sim/throwables';
 import { applyStylized } from './materials';
@@ -205,7 +205,7 @@ export class Models {
     }
   }
 
-  forDrop(kind: AmmoKind): Object3D {
+  forDrop(kind: DropKind): Object3D {
     switch (kind) {
       case 'shurikens': {
         const g = new Group();
@@ -218,6 +218,11 @@ export class Models {
       }
       case 'chestnut':
         return this.acorn(false);
+      case 'acorn': {
+        const a = this.acorn(false);
+        a.scale.setScalar(1.6);
+        return a;
+      }
       case 'pinecone':
         return this.pinecone(false);
       case 'puffball':

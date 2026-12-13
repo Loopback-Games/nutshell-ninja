@@ -3,11 +3,14 @@ import { overlaps, slopeHeight, type Box, type CollisionWorld } from './collisio
 import type { Attack } from './combat';
 import type { Vec2 } from './level';
 import { DT } from './loop';
+import type { Rng } from './rng';
 import type { Sim } from './sim';
 import { TUNING } from './tuning';
 
 export type BombKind = 'chestnut' | 'pinecone' | 'puffball';
 export type AmmoKind = 'shurikens' | BombKind;
+/** What a defeated enemy can leave behind: ammo, or an acorn that heals. */
+export type DropKind = AmmoKind | 'acorn';
 export const PROJECTILE_KINDS = [
   'shuriken',
   'stinger',
@@ -44,8 +47,19 @@ export const AMMO_PICKUP: Readonly<Record<AmmoKind, number>> = {
   pinecone: 1,
   puffball: 1,
 };
-/** Chance a defeated enemy leaves an ammo drop. */
+/** One acorn of health (two half-points): what a healing acorn restores. */
+export const ACORN_HEAL = 2;
+/** Chance a defeated enemy leaves a drop. */
 export const DROP_CHANCE = 0.35;
+/** When Hazel is missing health, this share of drops are healing acorns instead of ammo. */
+export const HEAL_DROP_SHARE = 0.5;
+
+/** What a defeated enemy drops, if anything. `hurt`: Hazel is below full health. */
+export function rollDrop(rng: Rng, hurt: boolean): DropKind | null {
+  if (rng.next() >= DROP_CHANCE) return null;
+  if (hurt && rng.next() < HEAL_DROP_SHARE) return 'acorn';
+  return AMMO_KINDS[rng.int(0, AMMO_KINDS.length)] ?? 'shurikens';
+}
 
 /** Projectile hit ids start here, so they never collide with melee hit ids. */
 export const PROJECTILE_HIT_BASE = 1_000_000;
@@ -398,14 +412,17 @@ export class Projectile {
   }
 }
 
-/** Ammo left by a defeated enemy; the player collects it by touching it, unless already full. */
-export class AmmoDrop {
+/**
+ * Left by a defeated enemy; the player collects it by touching it. Ammo stays put when that ammo
+ * is full; a healing acorn is always taken.
+ */
+export class Drop {
   readonly body: Body;
   removed = false;
 
   constructor(
     readonly id: number,
-    readonly kind: AmmoKind,
+    readonly kind: DropKind,
     x: number,
     y: number,
   ) {
@@ -429,9 +446,12 @@ export class AmmoDrop {
     moveBody(b, sim.world, DT);
     const p = sim.player;
     if (p.state === 'ko' || !overlaps(bodyBox(b), bodyBox(p.body))) return;
-    if (addAmmo(p.inventory, this.kind)) {
-      this.removed = true;
-      sim.emit('pickup', b.x, b.y, { kind: this.kind });
+    if (this.kind === 'acorn') {
+      p.health = Math.min(p.maxHealth, p.health + ACORN_HEAL);
+    } else if (!addAmmo(p.inventory, this.kind)) {
+      return;
     }
+    this.removed = true;
+    sim.emit('pickup', b.x, b.y, { kind: this.kind });
   }
 }
