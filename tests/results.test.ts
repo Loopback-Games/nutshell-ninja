@@ -104,12 +104,35 @@ describe('save data', () => {
         'whispering-oaks': {
           timeTicks: 40000,
           rank: 'A',
-          golden: [true, false, true, false, true],
+          scrolls: [true, false, true, false, true],
         },
       },
     };
     writeSave(s, save);
     expect(loadSave(s)).toEqual(save);
+  });
+
+  it("loads an old save's golden flags as scrolls", () => {
+    const s = new MemoryStorage();
+    const flags = [true, false, true, false, true];
+    s.setItem(
+      SAVE_KEY,
+      JSON.stringify({
+        version: 1,
+        settings: defaultSave().settings,
+        best: { 'whispering-oaks': { timeTicks: 40000, rank: 'A', golden: flags } },
+      }),
+    );
+    const save = loadSave(s);
+    expect(save.best['whispering-oaks']).toEqual({
+      timeTicks: 40000,
+      rank: 'A',
+      scrolls: flags,
+    });
+    writeSave(s, save);
+    const written: unknown = JSON.parse(s.getItem(SAVE_KEY) ?? '{}');
+    expect(written).toMatchObject({ best: { 'whispering-oaks': { scrolls: flags } } });
+    expect(JSON.stringify(written)).not.toContain('golden');
   });
 
   it('writeSave survives a storage that refuses writes', () => {

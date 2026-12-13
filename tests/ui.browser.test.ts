@@ -1,31 +1,33 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
 import { InputSampler } from '../src/input/sampler';
 import { ACTION_BIT } from '../src/sim/input';
 import type { RunResults } from '../src/sim/results';
 import { Ui, type UiHooks } from '../src/ui/ui';
 
+/** The spec's sketch: every row filled. */
 const RESULTS: RunResults = {
-  timeTicks: 6000,
-  parTicks: 6000,
-  berries: 1,
-  berriesTotal: 2,
-  scrolls: 0,
-  scrollsTotal: 1,
-  scrollsFound: [false],
-  acorns: 1,
-  acornsTotal: 2,
-  bestCombo: 3,
-  deaths: 0,
-  rank: 'B',
+  timeTicks: 4 * 60 * 120 + 12 * 120,
+  parTicks: 6 * 60 * 120,
+  berries: 64,
+  berriesTotal: 80,
+  scrolls: 2,
+  scrollsTotal: 5,
+  scrollsFound: [true, false, true, false, false],
+  acorns: 4,
+  acornsTotal: 6,
+  bestCombo: 14,
+  deaths: 2,
+  rank: 'A',
   stats: {
-    thrown: { shuriken: 4, chestnut: 1, pinecone: 0, puffball: 0 },
-    hits: { shuriken: 2, chestnut: 1, pinecone: 0 },
-    melee: { katana: 12, nunchaku: 0 },
-    parries: 1,
-    restarts: 0,
-    defeated: 5,
-    enemiesTotal: 9,
-    hasNunchaku: false,
+    thrown: { shuriken: 23, chestnut: 5, pinecone: 1, puffball: 1 },
+    hits: { shuriken: 14, chestnut: 4, pinecone: 1 },
+    melee: { katana: 88, nunchaku: 31 },
+    parries: 6,
+    restarts: 1,
+    defeated: 21,
+    enemiesTotal: 25,
+    hasNunchaku: true,
   },
 };
 
@@ -104,6 +106,56 @@ describe('Ui', () => {
     key('keydown', 'ArrowLeft');
     key('keydown', 'Enter');
     expect(calls).toContain('replay');
+  });
+
+  it('results show every stat group', () => {
+    const { ui } = setup();
+    ui.showResults('test', 'Test', {
+      ...RESULTS,
+      stats: { ...RESULTS.stats, hasNunchaku: false, melee: { katana: 88, nunchaku: 0 } },
+    });
+    const screen = document.querySelector('[data-screen="results"]');
+    if (!screen) throw new Error('no results screen');
+    const groups = [...screen.querySelectorAll('section[aria-labelledby]')].map((g) => {
+      const id = g.getAttribute('aria-labelledby') ?? '';
+      const heading = document.getElementById(id);
+      const rows = [...g.querySelectorAll('dt')].map(
+        (dt) => `${dt.textContent} ${dt.nextElementSibling?.textContent ?? ''}`,
+      );
+      return { heading: heading?.textContent ?? '', inside: g.contains(heading), rows };
+    });
+    expect(groups.map((g) => g.heading)).toEqual(['Run', 'Collected', 'Foes', 'Arsenal']);
+    expect(groups.every((g) => g.inside)).toBe(true);
+    const rows = groups.flatMap((g) => g.rows);
+    for (const row of [
+      'Berries 64 / 80',
+      'Scrolls 2 / 5',
+      'Acorns 4 / 6',
+      'Restarts 1',
+      'Shuriken 23 thrown · 14 hit',
+      'Puffball 1 dropped',
+      'Nunchaku —',
+    ]) {
+      expect(rows).toContain(row);
+    }
+  });
+
+  it('results fit at 1280×720', async () => {
+    await page.viewport(1280, 720);
+    const { ui, calls } = setup();
+    ui.showResults('Whispering Oaks', 'Whispering Oaks', RESULTS);
+    const panel = document.querySelector('[data-screen="results"] .nn-panel');
+    if (!(panel instanceof HTMLElement)) throw new Error('no results panel');
+    const box = panel.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.bottom).toBeLessThanOrEqual(720);
+    expect(box.right).toBeLessThanOrEqual(1280);
+    expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight);
+    expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth);
+    key('keydown', 'ArrowRight');
+    key('keydown', 'Enter');
+    expect(calls).toContain('quit');
   });
 
   it('pause rebaselines input', () => {

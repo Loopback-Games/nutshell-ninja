@@ -155,10 +155,10 @@ export class Ui {
       !prev ||
       ranks.indexOf(r.rank) > ranks.indexOf(prev.rank) ||
       (r.rank === prev.rank && r.timeTicks < prev.timeTicks);
-    const golden = r.scrollsFound.map((g, i) => g || (prev?.golden[i] ?? false));
+    const scrolls = r.scrollsFound.map((g, i) => g || (prev?.scrolls[i] ?? false));
     this.save.best[levelId] = better
-      ? { timeTicks: r.timeTicks, rank: r.rank, golden }
-      : { ...(prev ?? { timeTicks: r.timeTicks, rank: r.rank }), golden };
+      ? { timeTicks: r.timeTicks, rank: r.rank, scrolls }
+      : { ...(prev ?? { timeTicks: r.timeTicks, rank: r.rank }), scrolls };
     writeSave(this.hooks.storage, this.save);
     this.screen = 'results';
     this.hud.root.hidden = true;

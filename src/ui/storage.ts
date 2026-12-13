@@ -15,7 +15,8 @@ export interface Settings {
 export interface BestRun {
   timeTicks: number;
   rank: Rank;
-  golden: boolean[];
+  /** One flag per scroll in level order: ever found. */
+  scrolls: boolean[];
 }
 
 export interface SaveData {
@@ -58,12 +59,15 @@ function volume(v: unknown, fallback: number): number {
 
 function parseBest(v: unknown): BestRun | null {
   if (!isRecord(v)) return null;
-  const { timeTicks, rank, golden } = v;
+  const { timeTicks, rank } = v;
+  // Saves from before scrolls kept the same flags as golden acorns.
+  const scrolls = v.scrolls ?? v.golden;
   if (typeof timeTicks !== 'number' || !Number.isFinite(timeTicks) || timeTicks < 0)
     return null;
   const r = RANKS.find((x) => x === rank);
-  if (!r || !Array.isArray(golden) || !golden.every((g) => typeof g === 'boolean')) return null;
-  return { timeTicks, rank: r, golden: golden.map(Boolean) };
+  if (!r || !Array.isArray(scrolls) || !scrolls.every((g) => typeof g === 'boolean'))
+    return null;
+  return { timeTicks, rank: r, scrolls: scrolls.map(Boolean) };
 }
 
 /**

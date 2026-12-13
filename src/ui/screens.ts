@@ -178,6 +178,18 @@ export function formatTime(ticks: number): string {
   return `${m}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
 
+/** One labeled group of the results screen: a heading over its rows. */
+function statGroup(id: string, title: string, rows: Array<[string, string]>): HTMLElement {
+  const group = el('section', `nn-group nn-group-${id}`);
+  const heading = el('h3', 'nn-outline', title);
+  heading.id = `nn-results-${id}`;
+  group.setAttribute('aria-labelledby', heading.id);
+  const list = el('dl', 'nn-stats nn-outline');
+  for (const [k, v] of rows) list.append(el('dt', '', k), el('dd', '', v));
+  group.append(heading, list);
+  return group;
+}
+
 export function buildResults(
   levelName: string,
   r: RunResults,
@@ -192,17 +204,38 @@ export function buildResults(
   const grid = el('div', 'nn-results');
   const rank = el('div', 'nn-rank nn-outline', r.rank);
   rank.setAttribute('aria-label', `Rank ${r.rank}`);
-  const stats = el('dl', 'nn-stats nn-outline');
-  const rows: Array<[string, string]> = [
-    ['Time', formatTime(r.timeTicks)],
-    ['Berries', `${r.berries} / ${r.berriesTotal}`],
-    ['Scrolls', `${r.scrolls} / ${r.scrollsTotal}`],
-    ['Best combo', String(r.bestCombo)],
-    ['Deaths', String(r.deaths)],
-  ];
-  for (const [k, v] of rows) stats.append(el('dt', '', k), el('dd', '', v));
+  const st = r.stats;
+  const hits = (n: number) => `${n} ${n === 1 ? 'hit' : 'hits'}`;
+  const throws = (thrown: number, hit: number) => `${thrown} thrown · ${hit} hit`;
+  const groups = el('div', 'nn-result-groups');
+  groups.append(
+    statGroup('run', 'Run', [
+      ['Time', formatTime(r.timeTicks)],
+      ['Deaths', String(r.deaths)],
+      ['Restarts', String(st.restarts)],
+      ['Best combo', String(r.bestCombo)],
+    ]),
+    statGroup('collected', 'Collected', [
+      ['Berries', `${r.berries} / ${r.berriesTotal}`],
+      ['Scrolls', `${r.scrolls} / ${r.scrollsTotal}`],
+      ['Acorns', `${r.acorns} / ${r.acornsTotal}`],
+    ]),
+    statGroup('foes', 'Foes', [
+      ['Defeated', `${st.defeated} / ${st.enemiesTotal}`],
+      ['Parries', String(st.parries)],
+    ]),
+    statGroup('arsenal', 'Arsenal', [
+      ['Shuriken', throws(st.thrown.shuriken, st.hits.shuriken)],
+      ['Chestnut bomb', throws(st.thrown.chestnut, st.hits.chestnut)],
+      ['Pinecone', throws(st.thrown.pinecone, st.hits.pinecone)],
+      ['Puffball', `${st.thrown.puffball} dropped`],
+      ['Katana', hits(st.melee.katana)],
+      // A weapon she never had shows a dash, not a zero.
+      ['Nunchaku', st.hasNunchaku ? hits(st.melee.nunchaku) : '—'],
+    ]),
+  );
   const items = [action('Replay Level', hooks.replay), action('Title', hooks.title)];
-  grid.append(rank, stats);
+  grid.append(rank, groups);
   if (newBest) grid.append(el('p', 'nn-new-best nn-outline', 'New best!'));
   grid.append(menuList(items));
   panel.append(el('h2', 'nn-outline', `${levelName} cleared!`), grid);

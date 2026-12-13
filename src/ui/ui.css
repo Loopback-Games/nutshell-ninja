@@ -479,6 +479,51 @@
   font-weight: 900;
 }
 
+.nn-panel:has(.nn-result-groups) {
+  max-width: min(1220px, 96vw);
+}
+
+/* Run | Collected over Foes | Arsenal, beside the rank badge. */
+.nn-result-groups {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  grid-template-areas:
+    'run collected arsenal'
+    'run foes arsenal';
+  gap: 14px 34px;
+  align-items: start;
+}
+
+.nn-group-run {
+  grid-area: run;
+}
+
+.nn-group-collected {
+  grid-area: collected;
+}
+
+.nn-group-foes {
+  grid-area: foes;
+}
+
+.nn-group-arsenal {
+  grid-area: arsenal;
+}
+
+.nn-group h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--leaf);
+}
+
+.nn-group .nn-stats {
+  gap: 4px 20px;
+  font-size: 20px;
+}
+
 .nn-new-best {
   grid-column: 1 / -1;
   text-align: center;
