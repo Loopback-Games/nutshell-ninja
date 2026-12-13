@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # The game's runtime is three.js; the rest is the build and test toolchain.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm:
+        patterns: ['*']
+
+  # Actions are pinned by commit SHA, so nothing updates on its own; this keeps the pins current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
