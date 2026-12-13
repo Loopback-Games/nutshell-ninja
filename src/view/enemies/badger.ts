@@ -10,10 +10,10 @@ import {
   type Object3D,
 } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { BADGER, type BadgerState } from '../../sim/boss/badger';
+import { BADGER, type Badger, type BadgerState } from '../../sim/boss/badger';
 import { SIM_HZ } from '../../sim/loop';
 import { CharacterView } from '../character';
-import type { ClipRange } from '../clip-map';
+import { RUN_STRIDE, type ClipRange } from '../clip-map';
 import { Rng } from '../../sim/rng';
 import { stylizeTree } from '../materials';
 import { addOutline } from '../outline';
@@ -43,17 +43,17 @@ export type BadgerKey = (typeof BADGER_KEYS)[number];
  */
 export const BADGER_CLIPS: Record<BadgerKey, ClipRange> = {
   idle: { clip: 'idle', from: 0, to: 15.3, loop: true },
-  walk: { clip: 'walk', from: 0, to: 2.33, loop: true },
+  walk: { clip: 'walk', from: 0.04, to: 2.375, loop: true },
   // Leans in, arms back: the charge tell.
   windup: { clip: 'angry_02', from: 0.3, to: 1.0, loop: false },
-  charge: { clip: 'run', from: 0, to: 1.25, loop: true },
+  charge: RUN_STRIDE,
   stun: { clip: 'hit_to_head', from: 0.1, to: 1.1, loop: false },
   // Both arms climb overhead for the slam.
   slamWindup: { clip: 'slash', from: 0.6, to: 1.8, loop: false },
-  air: { clip: 'slash', from: 1.8, to: 2.0, loop: false, pin: 'xyz' },
+  air: { clip: 'slash', from: 1.8, to: 2.36, loop: false },
   recover: { clip: 'slash', from: 2.35, to: 3.6, loop: false },
-  tell: { clip: 'box_01', from: 0.15, to: 0.5, loop: false },
-  claw: { clip: 'box_01', from: 0.5, to: 0.9, loop: false },
+  tell: { clip: 'box_01', from: 0.15, to: 0.64, loop: false },
+  claw: { clip: 'box_01', from: 0.625, to: 0.9, loop: false },
   // A dazed, swaying slump: the opening after a parry.
   stagger: { clip: 'defeat_02', from: 1.5, to: 7.0, loop: true },
   roar: { clip: 'angry_01', from: 1.2, to: 2.4, loop: false },
@@ -75,7 +75,7 @@ const POSE_SECONDS: Partial<Record<BadgerKey, number>> = {
 
 export interface BadgerView {
   root: Object3D;
-  play(key: BadgerKey): void;
+  play(key: BadgerKey, actor?: Badger): void;
   setPose(x: number, y: number, facing: 1 | -1): void;
   update(dt: number): void;
   flash(): void;
@@ -464,9 +464,36 @@ class ModelBadger implements BadgerView {
     return this.view.root;
   }
 
-  play(key: BadgerKey): void {
+  play(key: BadgerKey, actor?: Badger): void {
+    const previous = this.view.playing;
+    // Only a slam ends in the deep crouch. The claw and wall recoil already finish upright.
+    if (key === 'recover' && previous !== 'air' && previous !== 'recover') key = 'idle';
+    if (previous !== key) {
+      if (key === 'air') this.view.squash(1.065);
+      if (key === 'recover' || key === 'stun') this.view.squash(0.87);
+    }
     const sec = POSE_SECONDS[key];
-    this.view.play(key, sec ? { durationSec: sec, fade: 0.1 } : { fade: 0.2 });
+    if (actor && key === 'air') {
+      // Stay overhead on ascent, then bring the paws down with the shockwave.
+      const flight = actor.body.grounded ? 1 : (1 - actor.body.vy / BADGER.slamJumpVy) / 2;
+      this.view.play(key, { phase: flight ** 2, fade: 0.035 });
+    } else if (actor && sec && key !== 'ko') {
+      const t = actor.stateTicks / (sec * SIM_HZ);
+      const phase = key === 'tell' ? t ** 2 : key === 'stun' ? 1 - (1 - t) ** 3 : t;
+      // The tell ends at full reach, on the same frame the active claw starts.
+      const fade = key === 'claw' || key === 'recover' ? 0 : key === 'stun' ? 0.04 : 0.085;
+      this.view.play(key, { phase, fade });
+    } else {
+      // Knockout continues after the sim retires the boss.
+      this.view.play(
+        key,
+        sec ? { durationSec: sec, fade: 0.1 } : { fade: key === 'charge' ? 0.065 : 0.15 },
+      );
+      if (actor && key === 'charge')
+        this.view.setPlaybackRate((1.85 * Math.abs(actor.body.vx)) / BADGER.chargeSpeed);
+      if (actor && key === 'walk')
+        this.view.setPlaybackRate((1.5 * Math.abs(actor.body.vx)) / BADGER.walkSpeed);
+    }
   }
 
   setPose(x: number, y: number, facing: 1 | -1): void {

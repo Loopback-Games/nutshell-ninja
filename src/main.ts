@@ -26,7 +26,7 @@ import { Rng } from './sim/rng';
 import { TUNING } from './sim/tuning';
 import { Sim } from './sim/sim';
 import { AMMO_KINDS, PROJECTILE_KINDS } from './sim/throwables';
-import { animForPlayer } from './view/anim-select';
+import { animForPlayer, type PlayerCue } from './view/anim-select';
 import { SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
 import { Backdrops } from './view/backdrops';
@@ -296,7 +296,10 @@ async function boot(): Promise<void> {
     });
   }
 
+  let playerCue: PlayerCue | undefined;
+
   function newRun(difficulty: Difficulty): void {
+    playerCue = undefined;
     scene.remove(runGroup);
     runGroup.traverse((o) => {
       if (o instanceof Mesh) o.geometry.dispose();
@@ -349,12 +352,17 @@ async function boot(): Promise<void> {
   function stepOnce(frame: InputFrame, quiet: boolean): void {
     prev.copy(curr);
     recorder?.push(frame);
+    if (playerCue && sim.hitstop === 0) playerCue.ticks++;
     sim.step(frame);
     curr.set(sim.player.body.x, sim.player.body.y);
     enemies.afterStep(sim);
     throwables.afterStep(sim);
     for (const e of sim.drainEvents()) {
+      if (e.type === 'land' || e.type === 'parry' || e.type === 'doubleJump') {
+        playerCue = { key: e.type === 'doubleJump' ? 'flip' : e.type, ticks: 0 };
+      }
       if (e.type === 'respawn') {
+        playerCue = undefined;
         prev.copy(curr);
         sideCam.reset();
         // The sim already ignores buttons held through the fade; keep the sampler in step.
@@ -362,7 +370,7 @@ async function boot(): Promise<void> {
         fadeIn = 1;
       }
       if (quiet) continue;
-      if (e.type === 'land') hazel.squash(0.85);
+      if (e.type === 'land') hazel.squash(0.93);
       if (e.type === 'jump' || e.type === 'doubleJump') hazel.squash(1.1);
       if (e.type === 'hit' && typeof e.data?.target === 'number') enemies.flash(e.data.target);
       fx.spawn(e);
@@ -397,11 +405,11 @@ async function boot(): Promise<void> {
       const x = prev.x + (curr.x - prev.x) * alpha;
       const y = prev.y + (curr.y - prev.y) * alpha;
       const p = sim.player;
-      const anim = animForPlayer(p);
-      hazel.play(anim.key, { restart: anim.restart });
+      const anim = animForPlayer(p, playerCue, sim.finishTick !== null);
+      hazel.play(anim.key, anim);
       if (anim.key === 'run')
         hazel.setPlaybackRate(
-          MathUtils.clamp(Math.abs(p.body.vx) / TUNING.runSpeed, 0.45, 1.0),
+          MathUtils.clamp(Math.abs(p.body.vx) / TUNING.runSpeed, 0.35, 1) * 1.75,
         );
       hazel.setPose(x, y, p.facing);
       feet.visible = p.body.grounded;
@@ -419,7 +427,11 @@ async function boot(): Promise<void> {
       enemies.render(
         sim,
         alpha,
-        sim.hitstop > 0 ? 0 : sim.slowmoTicks > 0 ? frameDt / 2 : frameDt,
+        ui.screen !== 'playing' || sim.hitstop > 0
+          ? 0
+          : sim.slowmoTicks > 0
+            ? frameDt / 2
+            : frameDt,
       );
       throwables.render(sim, alpha, frameDt);
       arenaView?.render(sim, frameDt);

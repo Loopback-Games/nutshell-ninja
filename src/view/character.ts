@@ -48,6 +48,10 @@ export class CharacterView<K extends string = AnimKey> {
   private readonly mixer: AnimationMixer;
   private readonly actions = new Map<K, AnimationAction>();
   private current: K | null = null;
+  private readonly fadeFrom = new Map<AnimationAction, number>();
+  private fadeDuration = 0;
+  private fadeAge = 0;
+  private positioned = false;
   /** Radians the facing yaw turns toward the camera; 0 is a clean profile. */
   private readonly towardCamera: number;
   private yaw = Math.PI / 2;
@@ -97,17 +101,41 @@ export class CharacterView<K extends string = AnimKey> {
     return this.current;
   }
 
-  play(key: K, opts: { fade?: number; durationSec?: number; restart?: boolean } = {}): void {
+  /** A supplied phase samples the clip directly, so impact freezes hold the actual contact pose. */
+  play(key: K, opts: { fade?: number; durationSec?: number; phase?: number } = {}): void {
     const next = this.actions.get(key);
     if (!next) return;
-    if (key === this.current && !opts.restart) return;
-    const prev = this.current ? this.actions.get(this.current) : undefined;
-    next.reset();
-    next.timeScale = opts.durationSec ? next.getClip().duration / opts.durationSec : 1;
-    next.enabled = true;
-    next.play();
-    if (prev && prev !== next) prev.crossFadeTo(next, opts.fade ?? 0.12, false);
-    this.current = key;
+    if (key !== this.current) {
+      // A cancel may arrive halfway through a blend. Start from the weights on screen.
+      this.fadeFrom.clear();
+      this.fadeDuration = this.current ? (opts.fade ?? 0.12) : 0;
+      this.fadeAge = 0;
+      for (const action of this.actions.values()) {
+        if (action.isScheduled()) this.fadeFrom.set(action, action.weight);
+      }
+      next.reset().play();
+      next.weight = this.fadeFrom.get(next) ?? 0;
+      next.timeScale = opts.durationSec ? next.getClip().duration / opts.durationSec : 1;
+      this.current = key;
+    }
+    if (opts.phase !== undefined) {
+      next.paused = true;
+      next.time = MathUtils.clamp(opts.phase, 0, 1) * next.getClip().duration;
+    }
+  }
+
+  private blend(dt: number): void {
+    const next = this.current && this.actions.get(this.current);
+    if (!next || (next.weight === 1 && this.fadeFrom.size === 0)) return;
+    this.fadeAge += dt;
+    const t =
+      this.fadeDuration > 0 ? MathUtils.smoothstep(this.fadeAge, 0, this.fadeDuration) : 1;
+    for (const [action, weight] of this.fadeFrom) {
+      action.weight = weight * (1 - t);
+      if (t === 1 && action !== next) action.stop();
+    }
+    next.weight = MathUtils.lerp(this.fadeFrom.get(next) ?? 0, 1, t);
+    if (t === 1) this.fadeFrom.clear();
   }
 
   setPlaybackRate(rate: number): void {
@@ -119,6 +147,11 @@ export class CharacterView<K extends string = AnimKey> {
     this.root.position.set(x, y, 0);
     const side = Math.PI / 2 - this.towardCamera;
     this.targetYaw = facing > 0 ? side : -side;
+    if (!this.positioned) {
+      this.yaw = this.targetYaw;
+      this.lastPos.copy(this.root.position);
+      this.positioned = true;
+    }
   }
 
   /** 1 is neutral; < 1 squashes (landing), > 1 stretches (take-off). Eases back over ~0.12 s. */
@@ -127,6 +160,7 @@ export class CharacterView<K extends string = AnimKey> {
   }
 
   update(dt: number): void {
+    this.blend(dt);
     this.mixer.update(dt);
     this.yaw = MathUtils.damp(this.yaw, this.targetYaw, TURN_RATE, dt);
     this.root.rotation.y = this.yaw;

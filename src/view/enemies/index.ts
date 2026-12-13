@@ -35,7 +35,7 @@ function makeView(
       // The knockout plays out through the victory pause instead of vanishing with the actor.
       linger: true,
       draw: (x, y, dt) => {
-        badger.play(badgerKey(a.state, a.body.vx));
+        badger.play(badgerKey(a.state, a.body.vx), a);
         badger.setPose(x, y, a.facing);
         badger.update(dt);
       },

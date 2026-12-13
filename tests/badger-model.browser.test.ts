@@ -1,7 +1,8 @@
-import { Box3, MeshStandardMaterial, SkinnedMesh } from 'three';
+import { Box3, Vector3, MeshStandardMaterial, SkinnedMesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
-import { BADGER } from '../src/sim/boss/badger';
+import { DIFFICULTY } from '../src/sim/difficulty';
+import { BADGER, Badger } from '../src/sim/boss/badger';
 import {
   BADGER_CLIPS,
   BADGER_KEYS,
@@ -35,6 +36,33 @@ describe('badger model', () => {
       expect(r.to, key).toBeGreaterThan(r.from);
       expect(r.to, key).toBeLessThanOrEqual((clip?.duration ?? 0) + 1e-3);
     }
+  });
+
+  it('holds the slam overhead until descent and strikes at the start of the claw', async () => {
+    const model = await load();
+    const v = makeModelBadger(model);
+    const actor = new Badger(1, { minX: 0, maxX: 30, minY: 0, maxY: 14 }, DIFFICULTY.normal);
+    const hands = () =>
+      ['LeftHand', 'RightHand'].map((name) => {
+        const hand = model.scene.getObjectByName('mixamorig' + name);
+        if (!hand) throw Error('Missing hand');
+        return hand.getWorldPosition(new Vector3());
+      });
+    v.setPose(0, 0, -1);
+    actor.body.vy = 0;
+    v.play('air', actor);
+    v.update(0.1);
+    expect(Math.min(...hands().map((h) => h.y))).toBeGreaterThan(1.15);
+    actor.body.grounded = true;
+    v.play('air', actor);
+    v.update(0);
+    expect(Math.min(...hands().map((h) => h.y))).toBeLessThan(0.3);
+    v.play('tell', actor);
+    v.update(0.1);
+    const ready = Math.min(...hands().map((h) => h.x));
+    v.play('claw', actor);
+    v.update(0);
+    expect(Math.min(...hands().map((h) => h.x))).toBeLessThan(ready - 0.35);
   });
 
   it('stands at boss size with its feet on the ground', async () => {

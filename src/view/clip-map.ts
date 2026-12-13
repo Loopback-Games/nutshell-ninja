@@ -41,23 +41,23 @@ export interface ClipRange {
   pin?: 'xz' | 'xyz';
 }
 
-/**
- * Hazel's map. Strike times were measured from the clips (hand or foot furthest forward of
- * the hips) and each range is cut so the strike sits roughly where the move's frame data puts
- * its active window. Sheets: tools/blender/render_clips.py.
- */
+// One stride, cut at matching shoulder and leg rotations (frames 11 and 26 at 24 fps).
+export const RUN_STRIDE: ClipRange = { clip: 'run', from: 0.45, to: 1.1, loop: true };
+
+/** Hazel's clip ranges. Contact phases in anim-select.ts are measured against these cuts. */
 export const HAZEL_CLIPS: Record<AnimKey, ClipRange> = {
   idle: { clip: 'idle', from: 0, to: 15.3, loop: true },
   idleLook: { clip: 'look_around', from: 0, to: 15.5, loop: true },
-  run: { clip: 'run', from: 0, to: 1.25, loop: true },
+  run: RUN_STRIDE,
   jump: { clip: 'jump', from: 0.45, to: 0.75, loop: false, pin: 'xyz' },
   fall: { clip: 'jump_down', from: 1.55, to: 1.95, loop: false, pin: 'xyz' },
   land: { clip: 'jump_down', from: 2.2, to: 2.8, loop: false },
-  flip: { clip: 'flip', from: 1.3, to: 2.55, loop: false, pin: 'xyz' },
+  flip: { clip: 'dive', from: 1.16, to: 2.42, loop: false, pin: 'xyz' },
   wallCling: { clip: 'climb', from: 2.15, to: 2.65, loop: true, pin: 'xyz' },
   glide: { clip: 'dive', from: 1.2, to: 1.35, loop: false, pin: 'xyz' },
-  dodge: { clip: 'dive', from: 1.1, to: 2.45, loop: false },
-  slide: { clip: 'dive', from: 1.75, to: 2.1, loop: false },
+  // The lateral cartwheel keeps the tail clear of the floor. Save the forward roll for airtime.
+  dodge: { clip: 'flip', from: 1.3, to: 3.21, loop: false },
+  slide: { clip: 'dive', from: 2.08, to: 2.17, loop: false },
   light1: { clip: 'box_01', from: 0.3, to: 0.95, loop: false },
   light2: { clip: 'box_03', from: 0.4, to: 1.05, loop: false },
   light3: { clip: 'box_02', from: 2.15, to: 2.75, loop: false },
@@ -71,7 +71,7 @@ export const HAZEL_CLIPS: Record<AnimKey, ClipRange> = {
   block: { clip: 'hit_to_body_01', from: 0.15, to: 0.35, loop: false },
   parry: { clip: 'box_03', from: 0.45, to: 0.95, loop: false },
   hurt: { clip: 'hit_to_body_02', from: 0, to: 1.0, loop: false },
-  ko: { clip: 'defeat_03', from: 0.9, to: 3.2, loop: false },
+  ko: { clip: 'defeat_03', from: 1.6, to: 4.2, loop: false },
   victory: { clip: 'swagger', from: 0, to: 3.6, loop: true },
   taunt: { clip: 'laugh_01', from: 0, to: 5.5, loop: false },
 };

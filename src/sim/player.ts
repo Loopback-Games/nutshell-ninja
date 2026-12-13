@@ -36,7 +36,7 @@ export type PlayerState =
 const NEVER = 1 << 30;
 /** A light or heavy press stays queued this long, so presses mid-move are not lost. */
 const ATTACK_BUFFER_TICKS = 24;
-const HURT_TICKS = 24;
+export const HURT_TICKS = 24;
 /** Invulnerability after a hurt ends, so one mistake is not a stun-lock. */
 const MERCY_TICKS = 60;
 const AIR_ATTACK_GRAVITY_MUL = 0.5;
@@ -46,7 +46,7 @@ const SLAM_SPEED = 16;
 const SLAM_LAND_TICK = 40;
 const DASH_SPEED = 9;
 /** How long the throw pose shows after a throw. */
-const THROW_ANIM_TICKS = 20;
+export const THROW_ANIM_TICKS = 20;
 const SHURIKEN_HEIGHT = 0.33;
 /** No swapping back for this long after a weapon swap. */
 const SWAP_LOCK_TICKS = 20;

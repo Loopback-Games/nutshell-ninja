@@ -58,19 +58,35 @@ describe('animForPlayer', () => {
     });
   }
 
-  it('double jump flips and restarts on entry', () => {
+  it('double jump completes its flip even on an early fall', () => {
     p.state = 'doubleJump';
     p.stateTicks = 1;
-    expect(animForPlayer(p)).toEqual({ key: 'flip', restart: true });
+    expect(animForPlayer(p).key).toBe('flip');
+    expect(animForPlayer(p).phase).toBeLessThan(0.05);
     p.stateTicks = 20;
-    expect(animForPlayer(p).restart).toBe(false);
+    expect(animForPlayer(p).phase).toBeGreaterThan(0.5);
+    p.state = 'fall';
+    expect(animForPlayer(p, { key: 'flip', ticks: 25 }).key).toBe('flip');
+    expect(animForPlayer(p, { key: 'flip', ticks: 40 }).key).toBe('fall');
+  });
+
+  it('lands and parries briefly, yielding immediately to attacks', () => {
+    const player = new Player(0, 0);
+    player.state = 'idle';
+    expect(animForPlayer(player, { key: 'land', ticks: 9 }).phase).toBe(0.5);
+    expect(animForPlayer(player, { key: 'land', ticks: 18 }).key).toBe('idle');
+    player.state = 'block';
+    expect(animForPlayer(player, { key: 'parry', ticks: 2 }).key).toBe('parry');
+    player.state = 'attack';
+    player.move = MOVES.katana.dash;
+    expect(animForPlayer(player, { key: 'parry', ticks: 3 }).key).toBe('dash');
   });
 
   it('attack shows the current move', () => {
     p.state = 'attack';
     p.move = MOVES.katana.heavy;
     p.stateTicks = 0;
-    expect(animForPlayer(p)).toEqual({ key: 'heavy', restart: true });
+    expect(animForPlayer(p)).toMatchObject({ key: 'heavy', phase: 0 });
     p.move = null;
   });
 
@@ -78,12 +94,13 @@ describe('animForPlayer', () => {
     p.state = 'run';
     p.stateTicks = 30;
     p.throwAnim = 20;
-    expect(animForPlayer(p)).toEqual({ key: 'throw', restart: true });
+    expect(animForPlayer(p)).toMatchObject({ key: 'throw', phase: 0.2 });
     p.throwAnim = 5;
-    expect(animForPlayer(p)).toEqual({ key: 'throw', restart: false });
+    expect(animForPlayer(p).phase).toBeCloseTo(0.8);
     p.throwAnim = 0;
     p.bombCharge = 10;
     expect(animForPlayer(p).key).toBe('throw');
+    expect(animForPlayer(p).phase).toBe(0.2);
     p.bombCharge = -1;
     expect(animForPlayer(p).key).toBe('run');
   });
