@@ -164,6 +164,13 @@ describe('promptText', () => {
     }
     expect(promptText('nope', 'keyboard')).toBe('');
   });
+
+  it('names the chestnut bomb and the shuriken', () => {
+    expect(promptText('bomb', 'keyboard')).toMatch(
+      /^Hold .+ to aim a chestnut bomb, release to throw$/,
+    );
+    expect(promptText('shuriken', 'keyboard')).toMatch(/^Press .+ to throw a shuriken$/);
+  });
 });
 
 describe('run results', () => {

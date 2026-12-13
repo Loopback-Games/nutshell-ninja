@@ -55,9 +55,15 @@ describe('sound map', () => {
     const at = { x: 0, y: 0 };
     expect(sfxFor({ type: 'hit', ...at, data: { damage: 1 } })?.name).toBe('hit');
     expect(sfxFor({ type: 'hit', ...at, data: { damage: 4 } })?.name).toBe('heavyHit');
-    expect(sfxFor({ type: 'pickup', ...at, data: { kind: 'scroll' } })?.name).toBe('golden');
-    expect(sfxFor({ type: 'pickup', ...at, data: { kind: 'acorn' } })?.name).toBe('berry');
-    expect(sfxFor({ type: 'pickup', ...at, data: { kind: 'berry' } })?.name).toBe('acorn');
+    const pickup = (kind: string) => sfxFor({ type: 'pickup', ...at, data: { kind } });
+    expect(pickup('scroll')?.name).toBe('secret');
+    // Level acorns and dropped acorns both heal.
+    expect(pickup('acorn')?.name).toBe('heal');
+    expect(pickup('berry')).toEqual({ name: 'collect', opts: {} });
+    for (const ammo of ['shurikens', 'chestnut', 'bombChestnut', 'pinecone', 'puffball']) {
+      expect(pickup(ammo), ammo).toEqual({ name: 'collect', opts: { pitch: 0.8 } });
+    }
+    expect(sfxFor({ type: 'bossDefeated', ...at })?.name).toBe('fanfare');
     expect(sfxFor({ type: 'fade', ...at })).toBeNull();
   });
 });

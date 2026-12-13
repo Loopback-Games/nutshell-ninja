@@ -58,7 +58,7 @@ describe('throwables', () => {
     expect(over[over.length - 1]?.x).toBeCloseTo(last, 5);
   });
 
-  it('acorn bomb flips beetle frontally', () => {
+  it('chestnut bomb flips beetle frontally', () => {
     const { sim, beetle, pad } = setup(4.5);
     pad.step(['bomb']);
     pad.step();
