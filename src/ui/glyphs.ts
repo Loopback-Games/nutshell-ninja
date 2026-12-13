@@ -69,7 +69,10 @@ const PROMPTS: Readonly<Record<string, Prompt>> = {
   doubleJump: { text: 'Press {k} again in the air to flip higher', actions: ['jump'] },
   glide: { text: 'Hold {k} in the air to glide on your tail', actions: ['jump'] },
   light: { text: 'Press {k} to slash; keep pressing for a combo', actions: ['light'] },
-  heavy: { text: 'Press {k} to kick; hold down as you press it to bash', actions: ['heavy'] },
+  heavy: {
+    text: 'Press {heavy} to kick; hold {down} as you press it to bash',
+    actions: ['heavy', 'down'],
+  },
   dodge: { text: 'Press {k} to roll through danger', actions: ['dodge'] },
   block: { text: 'Hold {k} to block; tap it just before a hit to parry', actions: ['block'] },
   shuriken: { text: 'Press {k} to throw a shuriken', actions: ['shuriken'] },

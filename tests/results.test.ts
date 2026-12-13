@@ -173,7 +173,10 @@ describe('promptText', () => {
       'Press D-pad ▼ to choose a bomb; hold RT to aim, release to throw',
     );
     expect(promptText('heavy', 'gamepad')).toBe(
-      'Press Ⓨ to kick; hold down as you press it to bash',
+      'Press Ⓨ to kick; hold Left stick ▼ as you press it to bash',
+    );
+    expect(promptText('heavy', 'keyboard')).toBe(
+      'Press K to kick; hold S / ↓ as you press it to bash',
     );
     expect(promptText('shuriken', 'keyboard')).toMatch(/^Press .+ to throw a shuriken$/);
   });

@@ -247,7 +247,8 @@ export class Player {
   private tickThrows(input: InputFrame): void {
     const held = (a: Action) => has(input.held, a);
     if (this.throwAnim > 0) this.throwAnim--;
-    if (has(input.pressed, 'cycle')) {
+    // Not while aiming: the highlighted bomb stays the one in her paw.
+    if (has(input.pressed, 'cycle') && this.bombCharge < 0) {
       const i = BOMB_ORDER.indexOf(this.selectedBomb);
       this.selectedBomb = BOMB_ORDER[(i + 1) % BOMB_ORDER.length] ?? 'chestnut';
       this.cues.push('cycle');
@@ -352,6 +353,7 @@ export class Player {
         hitId: this.moveSerial * 8 + i,
         parryable: false,
         activeFromTick: this.moveStartTick + h.from,
+        ...(m.pushesAway ? { pushFromX: b.x } : {}),
       });
     });
     return out;

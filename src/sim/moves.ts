@@ -35,6 +35,8 @@ export interface MoveDef {
   damage: number;
   /** Facing +X; mirrored for the attacker's facing. */
   knockback: Vec2;
+  /** Knocks targets away from her on both sides, not just ahead (a spin). */
+  pushesAway?: boolean;
   hitstopTicks: number;
   launches: boolean;
   /** Only startable in the air. */
@@ -111,6 +113,7 @@ const KATANA: Record<MoveName, MoveDef> = {
     hits: [{ from: 16, to: 28, box: box(-0.65, 1.2, 0.2, 1.1) }],
     damage: 4,
     knockback: { x: 7, y: 3 },
+    pushesAway: true,
     hitstopTicks: 8,
     launches: false,
     air: false,

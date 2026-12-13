@@ -66,8 +66,16 @@ describe('Y kicks', () => {
     const { sim, dummy, pad } = setup(-0.5);
     if (!dummy) throw new Error('no dummy');
     sim.player.facing = 1;
-    movesFrom(pad, sim, 140, (t) => (t === 0 || t === 20 ? ['heavy'] : []));
+    const x0 = sim.player.body.x;
+    let pushedVx = 0;
+    for (let t = 0; t < 140; t++) {
+      pad.step(t === 0 || t === 20 ? ['heavy'] : []);
+      if (dummy.hitstun > 0 && pushedVx === 0) pushedVx = dummy.body.vx;
+    }
     expect(dummy.health).toBe(100 - MOVES.katana.roundhouse.damage);
+    // Knocked away from her, behind her back, not forward through her.
+    expect(pushedVx).toBeLessThan(0);
+    expect(dummy.body.x).toBeLessThan(x0 - 0.5);
   });
 
   it('in the air Y kicks and down + Y drops', () => {
@@ -140,6 +148,15 @@ describe('bomb selection', () => {
     pad.step(['cycle']);
     pad.step();
     expect(sim.player.selectedBomb).toBe('chestnut');
+  });
+
+  it('cycling while aiming keeps the bomb in her paw selected', () => {
+    const { sim, pad } = setup(null);
+    pad.step(['bomb']);
+    pad.step(['bomb', 'cycle']);
+    expect(sim.player.selectedBomb).toBe('chestnut');
+    pad.step();
+    expect(sim.projectiles.map((p) => p.kind)).toEqual(['chestnut']);
   });
 
   it('holding down while throwing still throws the selected bomb', () => {
