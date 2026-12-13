@@ -1,0 +1,62 @@
+import type { Box, Collider } from './collision';
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export type PickupKind =
+  | 'acorn'
+  | 'goldenAcorn'
+  | 'berry'
+  | 'bombAcorn'
+  | 'bombPinecone'
+  | 'bombPuffball'
+  | 'shurikens'
+  | 'nunchaku';
+
+export type EnemyKind = 'beetle' | 'hornet' | 'crow';
+
+export type SectionMood = 'meadow' | 'roots' | 'canopy' | 'creek' | 'gauntlet' | 'boss';
+
+/** A level is plain data: the sim builds its world from it and the view dresses it. */
+export interface LevelDef {
+  id: string;
+  name: string;
+  bounds: Box;
+  spawn: Vec2;
+  colliders: Collider[];
+  checkpoints: Array<{ id: string; x: number; y: number }>;
+  pickups: Array<{ kind: PickupKind; x: number; y: number }>;
+  enemies: Array<{ kind: EnemyKind; x: number; y: number; perch?: Vec2[] }>;
+  triggers: Array<{
+    id: string;
+    box: Box;
+    kind: 'prompt' | 'arenaLock' | 'bossStart' | 'music';
+    value: string;
+  }>;
+  /** Standing spots the validator must be able to connect with real jumps. */
+  route: Array<{ from: Vec2; to: Vec2 }>;
+  sections: Array<{ id: string; fromX: number; toX: number; mood: SectionMood }>;
+  /** Visual-only scenery; z < 0 is behind the play lane, z > 0 in front. */
+  dressing: Array<{
+    kind: string;
+    x: number;
+    y: number;
+    z: number;
+    scale: number;
+    seed: number;
+  }>;
+}
+
+export function solid(minX: number, maxX: number, top: number, bottom = top - 4): Collider {
+  return { kind: 'solid', box: { minX, maxX, minY: bottom, maxY: top } };
+}
+
+export function oneway(minX: number, maxX: number, top: number): Collider {
+  return { kind: 'oneway', box: { minX, maxX, minY: top - 0.2, maxY: top } };
+}
+
+export function slope(x0: number, y0: number, x1: number, y1: number): Collider {
+  return { kind: 'slope', x0, y0, x1, y1 };
+}

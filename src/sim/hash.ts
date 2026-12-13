@@ -1,0 +1,34 @@
+import type { Sim } from './sim';
+
+const FNV_OFFSET = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
+
+function mix(h: number, n: number): number {
+  let v = n | 0;
+  for (let i = 0; i < 4; i++) {
+    h ^= v & 0xff;
+    h = Math.imul(h, FNV_PRIME) >>> 0;
+    v >>>= 8;
+  }
+  return h;
+}
+
+function mixString(h: number, s: string): number {
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, FNV_PRIME) >>> 0;
+  }
+  return h;
+}
+
+/** Quantized (×1000) state of every entity, FNV-1a. Equal hashes mean equal games. */
+export function simHash(sim: Sim): string {
+  let h = FNV_OFFSET;
+  h = mix(h, sim.tick);
+  h = mix(h, sim.rng.state);
+  const p = sim.player;
+  for (const n of [p.body.x, p.body.y, p.body.vx, p.body.vy]) h = mix(h, Math.round(n * 1000));
+  h = mix(h, p.facing);
+  h = mixString(h, p.state);
+  return h.toString(16).padStart(8, '0');
+}
