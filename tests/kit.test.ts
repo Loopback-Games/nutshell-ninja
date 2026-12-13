@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Mesh, Texture, Vector3, type Object3D } from 'three';
+import { Box3, InstancedMesh, Mesh, Raycaster, Texture, Vector3, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { sandbox } from '../src/levels/sandbox';
 import { groundAt, scatterForest, scatterMood } from '../src/levels/scatter';
@@ -156,6 +156,38 @@ describe('forest kit', () => {
     // Roots reach the ground under a trunk that starts above it.
     expect(box.min.y).toBeLessThan(0.05);
     expect(box.max.y).toBeGreaterThan(11.9);
+  });
+
+  it('a trunk over a slide gap is hollowed out down to the ground, with the lane left clear', () => {
+    const colliders = [solid(-10, 10, 0), solid(2, 4, 12, 0.7)];
+    const ground = buildGround(colliders, textures(), { barkAt: (x) => x > 0 });
+    const trunk = ground.children.find((o) => o.userData.trunk === true);
+    if (!trunk) throw new Error('no trunk');
+    trunk.updateMatrixWorld(true);
+    const ray = new Raycaster();
+    // Looking in from the camera through the arched mouth: the hollow's back wall, behind the
+    // lane. Full height in the middle, lower toward the arch's sides.
+    const mouth: Array<[number, number[]]> = [
+      [2.6, [0.1, 0.3]],
+      [2.8, [0.1, 0.4, 0.55]],
+      [3, [0.1, 0.4, 0.65]],
+      [3.2, [0.1, 0.4, 0.55]],
+      [3.4, [0.1, 0.3]],
+    ];
+    for (const [x, ys] of mouth) {
+      for (const y of ys) {
+        ray.set(new Vector3(x, y, 5), new Vector3(0, 0, -1));
+        const hit = ray.intersectObject(trunk, true)[0];
+        expect(hit, `${x}, ${y}`).toBeDefined();
+        if (hit) expect(hit.point.z, `${x}, ${y}`).toBeLessThan(-0.3);
+      }
+    }
+    // Along the lane itself, nothing stands in the way.
+    for (const y of [0.1, 0.4, 0.65]) {
+      ray.set(new Vector3(-1, y, 0), new Vector3(1, 0, 0));
+      ray.far = 6;
+      expect(ray.intersectObject(trunk, true), `lane ${y}`).toEqual([]);
+    }
   });
 
   it('scatter keeps out of water', () => {

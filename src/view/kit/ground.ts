@@ -4,19 +4,24 @@ import {
   CatmullRomCurve3,
   ConeGeometry,
   CylinderGeometry,
+  BackSide,
   ExtrudeGeometry,
   Group,
   Color,
   IcosahedronGeometry,
+  LatheGeometry,
   InstancedMesh,
   Object3D,
+  MathUtils,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
-  Quaternion,
   RepeatWrapping,
   SRGBColorSpace,
   Shape,
+  ShapeGeometry,
+  TubeGeometry,
+  Vector2,
   Vector3,
   type BufferGeometry,
   type Texture,
@@ -178,22 +183,137 @@ export interface GroundOptions {
   barkAt?: (x: number) => boolean;
 }
 
-const ROOT_ANGLES = [1.05, 2.1, 4.2, 5.25];
-const UP = new Vector3(0, 1, 0);
+// A hollow trunk's foot: the lane runs through a slot this far either side of z = 0.
+const HOLLOW_LANE_Z = 0.5;
+// The flared foot blends into the plain trunk this far above the gap.
+const HOLLOW_FLARE_H = 3;
+// How far the foot's flare reaches past the trunk at the ground.
+const HOLLOW_FLARE = 1.6;
 
-/** A round bark trunk over a wall collider; if it starts above the ground, roots prop it up. */
+/** The arched mouth's half-width and the height of its top above the gap's floor. */
+function mouthArch(r: number, floor: number, minY: number) {
+  // Narrower than the trunk, so bark frames it; its top stays under Hazel's standing height.
+  const half = Math.max(0.35, r * 0.6);
+  const top = minY + 0.15;
+  const spring = floor + 0.2 * (top - floor);
+  /** The top of the mouth at `dx` from the trunk's center; -Infinity outside it. */
+  const at = (dx: number) =>
+    Math.abs(dx) >= half
+      ? -Infinity
+      : spring + (top - spring) * Math.sqrt(1 - (dx / half) ** 2);
+  return { half, top, spring, at };
+}
+
+/**
+ * A trunk's foot flared down to the ground, with the lane's slot and an arched mouth cut out of
+ * it. The back of the foot stays, behind the lane.
+ */
+/** The foot's radius at height fraction `t`: the trunk's, flared out toward the ground. */
+function footRadius(r: number, t: number): number {
+  const k = 4;
+  const flare = (Math.exp(-t * k) - Math.exp(-k)) / (1 - Math.exp(-k));
+  return r * 1.08 + HOLLOW_FLARE * flare;
+}
+
+/** Depth scale for a point `d` out from the axis: the flare spreads along the lane, not toward the camera. */
+function footDepth(r: number, d: number): number {
+  return d > 0 ? (r * 1.08 + (d - r * 1.08) * 0.3) / d : 1;
+}
+
+function hollowFoot(cx: number, r: number, floor: number, minY: number): BufferGeometry {
+  const arch = mouthArch(r, floor, minY);
+  const y0 = floor - 0.1;
+  const y1 = minY + HOLLOW_FLARE_H;
+  const pts: Vector2[] = [];
+  for (let i = 0; i <= 56; i++) {
+    const t = i / 56;
+    pts.push(new Vector2(footRadius(r, t), y0 + t * (y1 - y0)));
+  }
+  const g = new LatheGeometry(pts, 112);
+  const pos = g.getAttribute('position');
+  // Root ridges: the flare swells and dips around the trunk, fading out with height and kept off
+  // the front, where the mouth is.
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const t = (pos.getY(i) - y0) / (y1 - y0);
+    const phi = Math.atan2(x, z);
+    const away = MathUtils.smoothstep(Math.abs(phi), 0.5, 1.1);
+    const ridge = (0.16 * Math.sin(5 * phi + 0.7) + 0.08 * Math.sin(9 * phi + 2.1)) * away;
+    const scale = 1 + ridge * (1 - t) ** 2;
+    pos.setX(i, x * scale);
+    pos.setZ(i, z * footDepth(r, Math.hypot(x, z) * scale));
+  }
+  g.translate(cx, 0, 0);
+  const index = g.getIndex();
+  if (!index) return g;
+  const keep: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i);
+    const b = index.getX(i + 1);
+    const c = index.getX(i + 2);
+    const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+    const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+    const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+    const slot = Math.abs(z) < HOLLOW_LANE_Z && y < arch.top + 0.15;
+    const mouth = z > 0 && y < arch.at(x - cx);
+    if (!slot && !mouth) keep.push(a, b, c);
+  }
+  g.setIndex(keep);
+  return g;
+}
+
+/** A rolled bark lip around the mouth, on the foot's front face; it also hides the cut's edge. */
+function mouthRim(cx: number, r: number, floor: number, minY: number): BufferGeometry {
+  const { half, top, spring } = mouthArch(r, floor, minY);
+  const y0 = floor - 0.1;
+  const y1 = minY + HOLLOW_FLARE_H;
+  const onFace = (dx: number, y: number) => {
+    const d = footRadius(r, (y - y0) / (y1 - y0));
+    const z = Math.sqrt(Math.max(0, d * d - dx * dx)) * footDepth(r, d);
+    return new Vector3(cx + dx, y, z - 0.02);
+  };
+  const pts: Vector3[] = [onFace(half, floor + 0.05)];
+  for (let i = 0; i <= 24; i++) {
+    const a = (i / 24) * Math.PI;
+    pts.push(onFace(half * Math.cos(a), spring + (top - spring) * Math.sin(a)));
+  }
+  pts.push(onFace(-half, floor + 0.05));
+  return new TubeGeometry(new CatmullRomCurve3(pts), 64, 0.12, 8);
+}
+
+/** The dark depths of a hollow trunk, a backdrop just behind the lane, a little larger than the mouth. */
+function mouthInside(cx: number, r: number, floor: number, minY: number): BufferGeometry {
+  const { half, top, spring } = mouthArch(r, floor, minY);
+  const s = new Shape();
+  s.moveTo(cx + half + 0.1, floor - 0.1);
+  s.lineTo(cx + half + 0.1, spring);
+  s.absellipse(cx, spring, half + 0.1, top - spring + 0.1, 0, Math.PI, false, 0);
+  s.lineTo(cx - half - 0.1, floor - 0.1);
+  s.closePath();
+  const g = new ShapeGeometry(s, 24);
+  g.translate(0, 0, -HOLLOW_LANE_Z + 0.05);
+  return g;
+}
+
+/**
+ * A round bark trunk over a wall collider. If it starts above the ground, its foot flares down to
+ * the ground with a hollow the lane runs through: an arched mouth, dark inside.
+ */
 function trunk(
   c: Extract<Collider, { kind: 'solid' }>,
   floor: number | null,
   bark: MeshStandardMaterial,
+  hollow: MeshStandardMaterial,
+  hollowFace: MeshStandardMaterial,
   grass: MeshStandardMaterial,
-  rng: Rng,
 ): Group {
   const g = new Group();
-  const { minX, maxX, maxY } = c.box;
+  const { minX, maxX, minY, maxY } = c.box;
   const cx = (minX + maxX) / 2;
   const r = (maxX - minX) / 2 + 0.04;
-  const bottom = floor === null ? c.box.minY : Math.max(c.box.minY, floor);
+  const raised = floor !== null && minY > floor + 0.05;
+  const bottom = floor === null ? minY : raised ? minY + HOLLOW_FLARE_H : Math.max(minY, floor);
   const h = maxY - bottom;
   const body = new CylinderGeometry(r, r * 1.08, h, 20, Math.max(1, Math.round(h)));
   body.translate(cx, bottom + h / 2, 0);
@@ -201,29 +321,14 @@ function trunk(
   const cap = new CylinderGeometry(r + 0.06, r + 0.06, LIP, 20);
   cap.translate(cx, maxY + LIP_RISE - LIP / 2, 0);
   g.add(shaded(cap, grass, 0.5));
-  if (floor !== null && c.box.minY > floor + 0.05) {
-    // Roots splay from the trunk's foot to the ground in front of and behind the lane.
-    for (const a of ROOT_ANGLES) {
-      const from = new Vector3(
-        cx + Math.cos(a) * r * 0.6,
-        c.box.minY + 0.4,
-        Math.sin(a) * r * 0.6,
-      );
-      const spread = r + rng.range(0.7, 1.1);
-      const to = new Vector3(
-        cx + Math.cos(a) * spread,
-        floor - 0.1,
-        Math.sin(a) * spread * 1.3,
-      );
-      const len = from.distanceTo(to);
-      const leg = new CylinderGeometry(0.1, 0.24, len, 8);
-      leg.applyQuaternion(
-        new Quaternion().setFromUnitVectors(UP, to.clone().sub(from).normalize()),
-      );
-      leg.translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2);
-      g.add(shaded(leg, bark, 0.4));
-    }
-  }
+  if (floor === null || !raised) return g;
+  // Bark outside; through the mouth, the inside of the foot's back wall, dark.
+  const foot = shaded(hollowFoot(cx, r, floor, minY), bark, 0.4);
+  g.add(foot, new Mesh(foot.geometry, hollow));
+  g.add(shaded(mouthRim(cx, r, floor, minY), bark, 0.4));
+  const depths = shaded(mouthInside(cx, r, floor, minY), hollow, 0.4);
+  depths.material = hollowFace;
+  g.add(depths);
   return g;
 }
 
@@ -359,6 +464,10 @@ export function buildGround(
   const litter = material(textures.leaf_litter, '#f2e2c8', 0.95);
   const cliff = material(textures.stone, '#b8a896', 0.85);
   const bark = material(textures.bark, '#c9a68a', 0.9);
+  // The inside of a hollow trunk's foot: the same bark, dark, drawn on the faces seen from within.
+  const hollow = material(textures.bark, '#3a2a22', 0.95);
+  hollow.side = BackSide;
+  const hollowFace = material(textures.bark, '#3a2a22', 0.95);
   const water = creekSurface(opts.creekVista);
   root.userData.water = water;
   const deep = creekDepth();
@@ -380,7 +489,7 @@ export function buildGround(
       // Tall, narrow solids (walls, shafts) show their sides, which read better as rock.
       const isWall = h > 6 && w < 4;
       if (isWall && opts.barkAt?.(cx)) {
-        const t = trunk(c, floorUnder(colliders, c, cx, minY), bark, grass, rng);
+        const t = trunk(c, floorUnder(colliders, c, cx, minY), bark, hollow, hollowFace, grass);
         t.userData.collider = c.kind;
         t.userData.trunk = true;
         t.userData.top = maxY;
