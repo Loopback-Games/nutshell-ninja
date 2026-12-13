@@ -90,6 +90,12 @@ export class PostStack {
   /** Follows the main camera every frame, minus FX_LAYER; GTAO renders through it. */
   readonly aoCamera: Camera | null = null;
   private last = { w: -1, h: -1, dpr: -1 };
+  /**
+   * The scene target, multisampled when outlines are on. The composer's other target is
+   * single-sampled: the full-screen passes after the scene gain nothing from MSAA, and
+   * each write into a multisampled target costs a resolve (~0.7 ms on an Intel UHD 730).
+   */
+  private readonly sceneTarget: WebGLRenderTarget;
 
   constructor(
     private readonly r: WebGLRenderer,
@@ -99,11 +105,18 @@ export class PostStack {
   ) {
     cam.layers.enable(FX_LAYER);
     r.toneMapping = NoToneMapping;
-    const target = new WebGLRenderTarget(1, 1, {
+    // Shadows are drawn once per frame in render(); left on auto, three.js would redraw
+    // them for every renderer.render call, and the GTAO normal prepass is a second one.
+    r.shadowMap.autoUpdate = false;
+    this.composer = new EffectComposer(r, new WebGLRenderTarget(1, 1, { type: HalfFloatType }));
+    // RenderPass draws into readBuffer, which starts as renderTarget2.
+    this.composer.renderTarget2.dispose();
+    this.sceneTarget = new WebGLRenderTarget(1, 1, {
       type: HalfFloatType,
       samples: q.outlines ? 4 : 0,
     });
-    this.composer = new EffectComposer(r, target);
+    this.composer.renderTarget2 = this.sceneTarget;
+    this.composer.readBuffer = this.sceneTarget;
     this.composer.addPass(new RenderPass(scene, cam));
     if (q.gtao !== 'off') {
       const ao = cam.clone();
@@ -195,7 +208,11 @@ export class PostStack {
       ao.copy(this.cam, false);
       ao.layers.disable(FX_LAYER);
     }
+    this.r.shadowMap.needsUpdate = true;
     this.composer.render();
+    // An odd number of swaps (GTAO faded out) leaves the single-sampled target as the
+    // scene target for the next frame; swap back so the scene keeps its multisampling.
+    if (this.composer.readBuffer !== this.sceneTarget) this.composer.swapBuffers();
   }
 
   dispose(): void {

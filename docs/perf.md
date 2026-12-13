@@ -71,3 +71,38 @@ Profiling scripts are not kept in the repo. Each was a Playwright page with a
 plus a `Profiler` CDP session for the main thread.
 
 Still not measured: a headed browser on the desktop session.
+
+## Results — 2026-12-13, post stack (MSAA scope, one shadow pass)
+
+After the enemy rebuild, Medium on the UHD 730 dropped below vsync in two places that were
+already marginal: 57 fps among the canopy crows (x≈180), and 83–116 ms stalls about every 0.6 s
+near the hornet glade (x≈338). Neither came from the enemies' cost on the main thread (JS was
+5–6 ms per frame and no GL uploads happened in the slow frames). Any one of GTAO, bloom or
+outlines switched off removed the stalls, so the GPU was just past budget.
+
+**Method.** `EXT_disjoint_timer_query_webgl2`, which ANGLE's gl-egl backend exposes on the
+UHD 730, wrapped around every framebuffer bind, so each segment of a frame got its own GPU time.
+At x=338 the frame took 17.1 ms of GPU time against the 16.7 ms budget. Two costs bought nothing:
+
+1. **The full-screen passes wrote into a 4× multisampled target.** EffectComposer clones its
+   render target, so with outlines on (which needs MSAA for the scene) GTAO's output and bloom's
+   composite also landed in multisampled buffers. Each paid a ~0.7 ms resolve. Now only the
+   scene target is multisampled; the other ping-pong target is single-sampled, and
+   `PostStack.render()` swaps back when a frame ends on the wrong one (an odd swap count when
+   the boss arena fades GTAO out).
+2. **The shadow map was drawn twice per frame** (about 200 draws, 0.4–0.5 ms each). three.js
+   redraws shadows on every `renderer.render` call, and the GTAO normal prepass is a second one.
+   `shadowMap.autoUpdate` is now off and `PostStack.render()` requests one update per frame.
+
+GPU time per frame afterward: 15.7 ms at x=338 (was 17.1) and 15.3 ms at x=180. The image is
+unchanged: screenshots at x=104 and x=300 differ from the old build by a mean of 0.3 and 0.2
+out of 255.
+
+`node tools/gallery/perf-enemies.mjs <url> gl-egl medium 104 180 300 338`, UHD 730 Medium:
+
+| x   | Before fps | p99 ms | After fps | p99 ms |
+| --- | ---------- | ------ | --------- | ------ |
+| 104 | 59.5       | 16.8   | 60.0      | 16.8   |
+| 180 | 57.2       | 16.8   | 60.0      | 16.8   |
+| 300 | 60.0       | 16.8   | 60.0      | 16.8   |
+| 338 | 53.7       | 99.9   | 60.0      | 16.8   |

@@ -90,6 +90,48 @@ describe('stylized materials', () => {
     post.dispose();
   });
 
+  it('only the scene target is multisampled, with or without ambient occlusion', () => {
+    const { r, scene, cam } = setup();
+    scene.add(new Mesh(new BoxGeometry(), new MeshStandardMaterial()));
+    const post = new PostStack(r, scene, cam, QUALITY.medium);
+    post.setSize(320, 240, 1);
+    const expectTargets = () => {
+      expect(post.composer.readBuffer.samples).toBe(4);
+      expect(post.composer.writeBuffer.samples).toBe(0);
+    };
+    expectTargets();
+    post.render();
+    expectTargets();
+    // Without GTAO the passes swap an odd number of times per frame.
+    post.setAoWeight(0);
+    post.render();
+    expectTargets();
+    post.render();
+    expectTargets();
+    const { readBuffer, writeBuffer } = post.composer;
+    expect([readBuffer.width, readBuffer.height]).toEqual([
+      writeBuffer.width,
+      writeBuffer.height,
+    ]);
+    expect(r.getContext().getError()).toBe(0);
+    post.dispose();
+  });
+
+  it('draws shadows once per frame, not on every render call', () => {
+    const { r, scene, cam } = setup();
+    r.shadowMap.enabled = true;
+    const sun = new DirectionalLight('#ffffff', 1);
+    sun.castShadow = true;
+    scene.add(sun, new Mesh(new BoxGeometry(), new MeshStandardMaterial()));
+    const post = new PostStack(r, scene, cam, QUALITY.medium);
+    expect(r.shadowMap.autoUpdate).toBe(false);
+    post.setSize(320, 240, 1);
+    post.render();
+    // The first render call of the frame drew them and cleared the request.
+    expect(r.shadowMap.needsUpdate).toBe(false);
+    post.dispose();
+  });
+
   it('a preset without ambient occlusion ignores the weight', () => {
     const { r, scene, cam } = setup();
     const post = new PostStack(r, scene, cam, QUALITY.low);
