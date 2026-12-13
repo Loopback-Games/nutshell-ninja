@@ -1,0 +1,98 @@
+import { AnimationClip, PerspectiveCamera, Vector3, VectorKeyframeTrack } from 'three';
+import { describe, expect, it } from 'vitest';
+import { stripRootMotion } from '../src/view/character';
+import { animForPlayer } from '../src/view/anim-select';
+import { SideCamera } from '../src/view/camera';
+import { Player } from '../src/sim/player';
+
+function movingHipsClip(): AnimationClip {
+  const times = [0, 0.5, 1];
+  const values = [0, 0.4, 0, 1, 0.5, 2, 2, 0.45, 4];
+  return new AnimationClip('walk', 1, [
+    new VectorKeyframeTrack('mixamorigHips.position', times, values),
+    new VectorKeyframeTrack('mixamorigSpine.position', times, values.slice()),
+  ]);
+}
+
+describe('stripRootMotion', () => {
+  it('pins hips X/Z to the rest pose and keeps Y', () => {
+    const rest = new Vector3(0.01, 0.41, 0.17);
+    const out = stripRootMotion(movingHipsClip(), rest, 'xz');
+    const v = out.tracks.find((t) => t.name === 'mixamorigHips.position')!.values;
+    for (let i = 0; i < v.length; i += 3) {
+      expect(v[i]).toBeCloseTo(rest.x, 6);
+      expect(v[i + 2]).toBeCloseTo(rest.z, 6);
+    }
+    expect([v[1], v[4], v[7]]).toEqual([0.4, 0.5, 0.45].map((n) => expect.closeTo(n, 6)));
+  });
+
+  it('xyz also pins Y; other tracks and the source clip are untouched', () => {
+    const src = movingHipsClip();
+    const out = stripRootMotion(src, new Vector3(0, 0.41, 0), 'xyz');
+    const v = out.tracks.find((t) => t.name === 'mixamorigHips.position')!.values;
+    for (let i = 1; i < v.length; i += 3) expect(v[i]).toBeCloseTo(0.41, 6);
+    expect(out.tracks.find((t) => t.name === 'mixamorigSpine.position')!.values[3]).toBe(1);
+    expect(src.tracks[0]!.values[3]).toBe(1);
+  });
+});
+
+describe('animForPlayer', () => {
+  const p = new Player(0, 0);
+  const cases: Array<[Player['state'], number, string]> = [
+    ['run', 0, 'run'],
+    ['idle', 0, 'idle'],
+    ['jump', 5, 'jump'],
+    ['fall', -5, 'fall'],
+    ['glide', -2, 'glide'],
+    ['wallCling', -1, 'wallCling'],
+    ['dodge', 0, 'dodge'],
+    ['slide', 0, 'slide'],
+  ];
+  for (const [state, vy, key] of cases) {
+    it(`${state} → ${key}`, () => {
+      p.state = state;
+      p.body.vy = vy;
+      p.stateTicks = 10;
+      expect(animForPlayer(p).key).toBe(key);
+    });
+  }
+
+  it('double jump flips and restarts on entry', () => {
+    p.state = 'doubleJump';
+    p.stateTicks = 1;
+    expect(animForPlayer(p)).toEqual({ key: 'flip', restart: true });
+    p.stateTicks = 20;
+    expect(animForPlayer(p).restart).toBe(false);
+  });
+});
+
+describe('SideCamera', () => {
+  it('camera lookahead and lock', () => {
+    const cam = new PerspectiveCamera(30, 1, 0.1, 500);
+    const side = new SideCamera(cam);
+    const dt = 1 / 60;
+    let x = 0;
+    for (let i = 0; i < 120; i++) {
+      x += 6 * dt;
+      side.follow({ x, y: 0 }, 1, 0, dt);
+    }
+    expect(cam.position.x - x).toBeGreaterThan(1.9);
+    expect(cam.position.x - x).toBeLessThan(2.1);
+
+    side.lock({ minX: 100, maxX: 110, minY: -5, maxY: 20 });
+    for (let i = 0; i < 240; i++) side.follow({ x: 104, y: 0 }, 1, 0, dt);
+    expect(cam.position.x).toBeGreaterThanOrEqual(100);
+    expect(cam.position.x).toBeLessThanOrEqual(110);
+  });
+
+  it('vertical dead zone ignores small hops', () => {
+    const cam = new PerspectiveCamera(30, 1, 0.1, 500);
+    const side = new SideCamera(cam);
+    for (let i = 0; i < 300; i++) side.follow({ x: 0, y: 0 }, 1, 0, 1 / 60);
+    const y0 = cam.position.y;
+    for (let i = 0; i < 60; i++) side.follow({ x: 0, y: 0.8 }, 1, 0, 1 / 60);
+    expect(cam.position.y).toBeCloseTo(y0, 3);
+    for (let i = 0; i < 300; i++) side.follow({ x: 0, y: 4 }, 1, 0, 1 / 60);
+    expect(cam.position.y).toBeGreaterThan(y0 + 2.5);
+  });
+});
