@@ -14,6 +14,9 @@ what was thrown with which weapon, deaths and restarts.
 
 - **Acorns heal.** The 6 berry pickups become acorns. Each restores one acorn of health (2
   half-points, the berry's amount today). The HUD's acorn health row does not change.
+- **Enemies can drop healing acorns** (added and approved later the same day). A defeated enemy
+  keeps its 35% chance to drop something; when Hazel is missing health, half of those drops are a
+  healing acorn instead of ammo.
 - **Berries become the trail collectible.** The ~80 trail acorns become berries. They do not heal.
 - **Ninja scrolls replace golden acorns.** Same 5 hidden spots, same role in the rank (10%), with a
   new look: a rolled scroll, red ribbon, gold glow.
