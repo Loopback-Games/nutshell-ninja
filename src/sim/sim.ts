@@ -246,8 +246,6 @@ export class Sim {
         if (!this.arenaLocked) this.lockArena(arena);
         this.boss = new Badger(this.allocId(), arena, this.params);
         this.addActor(this.boss);
-        // Losing to the boss restarts the fight here, not back in the gauntlet.
-        this.checkpoint = { id: 'arena', x: arena.minX + 2, y: arena.minY };
         this.emit('bossStart', this.boss.body.x, this.boss.body.y, { boss: t.value });
       }
     }
@@ -261,6 +259,8 @@ export class Sim {
     ];
     for (const w of this.arenaWalls) this.world.add(w);
     this.arenaLocked = arena;
+    // Once the walls shut, losing restarts inside them, not back in the gauntlet.
+    this.checkpoint = { id: 'arena', x: arena.minX + 2, y: arena.minY };
     this.emit('arenaLock', arena.minX, arena.minY);
   }
 
@@ -303,7 +303,8 @@ export class Sim {
       }
       this.resetSection(cp.x);
       const boss = this.boss;
-      if (boss && !this.bossDefeated) {
+      // A badger already knocked out (say, by a bomb while Hazel was down) stays down.
+      if (boss && !this.bossDefeated && boss.state !== 'ko' && boss.health > 0) {
         // The fight restarts from the top of the boss's current phase.
         boss.clearHazards(this);
         const gone = new Set(boss.summoned);

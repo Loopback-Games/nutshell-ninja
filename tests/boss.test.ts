@@ -266,6 +266,46 @@ describe('Bramble Badger', () => {
     expect(sim.player.body.x).toBeLessThan(ARENA.maxX);
   });
 
+  it('a restart between the arena lock and the boss start lands inside the arena', () => {
+    const level = bossLevel();
+    level.triggers = [
+      {
+        id: 'lock',
+        kind: 'arenaLock',
+        box: { minX: 4, maxX: 5, minY: -1, maxY: 8 },
+        value: 'c',
+      },
+      {
+        id: 'boss',
+        kind: 'bossStart',
+        box: { minX: 8, maxX: 9, minY: -1, maxY: 8 },
+        value: 'bramble-badger',
+      },
+    ];
+    const sim = new Sim(level, 'normal', 1);
+    const pad = new Pad(sim);
+    sim.player.body.x = 4.5;
+    pad.step();
+    expect(sim.arenaLocked).toEqual(ARENA);
+    expect(sim.boss).toBeNull();
+    sim.restartFromCheckpoint();
+    until(pad, 400, () => sim.respawning === 0);
+    expect(sim.player.body.x).toBeGreaterThan(ARENA.minX);
+    expect(sim.player.body.x).toBeLessThan(ARENA.maxX);
+  });
+
+  it('a badger knocked out while Hazel is down stays down', () => {
+    const { sim, pad, boss } = fight();
+    sim.player.health = 1;
+    sim.player.takeHit(5, { x: 0, y: 0 });
+    // A bomb thrown before she fell finishes the badger late in her knockout.
+    pad.run(60);
+    boss.health = 0;
+    until(pad, 400, () => sim.bossDefeated);
+    expect(sim.bossDefeated).toBe(true);
+    expect(sim.actors).not.toContain(boss);
+  });
+
   it('the arena opens when the badger falls', () => {
     const { sim, pad, boss } = fight();
     boss.health = 0;
