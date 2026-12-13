@@ -1,3 +1,4 @@
+import { MathUtils } from 'three';
 import { SIM_HZ } from '../sim/loop';
 import type { MoveName } from '../sim/moves';
 import { HURT_TICKS, THROW_ANIM_TICKS, type Player } from '../sim/player';
@@ -21,10 +22,13 @@ const CONTACT: Record<MoveName, number> = {
   light1: 12 / 24,
   light2: 11 / 24,
   light3: 13 / 24,
+  kick: 9 / 24,
+  roundhouse: 13 / 24,
   heavy: 11 / 24,
   launcher: 13 / 24,
   air1: 13 / 24,
-  air2: 9 / 24,
+  air2: 11 / 24,
+  airKick: 9 / 24,
   slam: 10 / 24,
   dash: 8 / 24,
 };
@@ -94,4 +98,15 @@ export function animForPlayer(p: Player, cue?: PlayerCue, won = false): Pose {
     case 'fall':
       return { key: p.state, fade: 0.09 };
   }
+}
+
+// The roundhouse turns her once around, so the second kick comes out of a spin.
+const SPIN_START = 8;
+const SPIN_END = 32;
+
+/** Extra yaw for the current move, in radians: a full turn through the roundhouse, else 0. */
+export function spinFor(p: Player): number {
+  if (p.state !== 'attack' || p.move?.name !== 'roundhouse') return 0;
+  const t = MathUtils.clamp((p.stateTicks - SPIN_START) / (SPIN_END - SPIN_START), 0, 1);
+  return p.facing * 2 * Math.PI * MathUtils.smoothstep(t, 0, 1);
 }

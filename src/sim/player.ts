@@ -36,6 +36,23 @@ export type PlayerState =
 const NEVER = 1 << 30;
 /** A light or heavy press stays queued this long, so presses mid-move are not lost. */
 const ATTACK_BUFFER_TICKS = 24;
+const BOMB_ORDER: readonly BombKind[] = ['chestnut', 'pinecone', 'puffball'];
+/** The slide's low hit: 1 damage and a trip, once per enemy per slide. */
+export const SLIDE_HIT = {
+  damage: 1,
+  box: { minX: -0.1, maxX: 0.75, minY: 0, maxY: 0.45 },
+  knockback: { x: 2, y: 4 },
+  hitstopTicks: 3,
+} as const;
+/** Moves started with Y (heavy); the rest start with X. */
+const HEAVY_BUTTON_MOVES: ReadonlySet<MoveName> = new Set<MoveName>([
+  'kick',
+  'roundhouse',
+  'heavy',
+  'launcher',
+  'airKick',
+  'slam',
+]);
 export const HURT_TICKS = 24;
 /** Invulnerability after a hurt ends, so one mistake is not a stun-lock. */
 const MERCY_TICKS = 60;
@@ -80,12 +97,16 @@ export class Player {
   moveTick = 0;
   /** Increments per move started; identifies a swing for hit bookkeeping. */
   moveSerial = 0;
+  /** Counts slides, so each slide's hit has its own id. */
+  private slideSerial = 0;
   /** One-shot cues for the sim to turn into events (e.g. 'slamLand'). */
   cues: string[] = [];
   inventory: Inventory = structuredClone(INVENTORY_START);
   /** Ticks the held bomb has charged, or -1 when not aiming one. */
   bombCharge = -1;
   bombKind: BombKind = 'chestnut';
+  /** The bomb the bomb button throws; `cycle` steps through them. */
+  selectedBomb: BombKind = 'chestnut';
   /** Counts down after a throw, for the throw pose. */
   throwAnim = 0;
   /** Throws made this tick, for the sim to spawn. */
@@ -226,6 +247,11 @@ export class Player {
   private tickThrows(input: InputFrame): void {
     const held = (a: Action) => has(input.held, a);
     if (this.throwAnim > 0) this.throwAnim--;
+    if (has(input.pressed, 'cycle')) {
+      const i = BOMB_ORDER.indexOf(this.selectedBomb);
+      this.selectedBomb = BOMB_ORDER[(i + 1) % BOMB_ORDER.length] ?? 'chestnut';
+      this.cues.push('cycle');
+    }
     if (this.bombCharge >= 0) {
       if (held('bomb')) this.bombCharge = Math.min(MAX_CHARGE_TICKS, this.bombCharge + 1);
       else this.releaseBomb();
@@ -247,7 +273,7 @@ export class Player {
         vy: 0,
       });
     } else if (has(input.pressed, 'bomb')) {
-      const kind: BombKind = held('up') ? 'pinecone' : held('down') ? 'puffball' : 'chestnut';
+      const kind = this.selectedBomb;
       if (this.inventory.bombs[kind] <= 0) {
         this.cues.push('empty');
         return;
@@ -279,8 +305,32 @@ export class Player {
     this.bombCharge = -1;
   }
 
+  /** The slide's low hit. Negative ids never meet a move's or a projectile's. */
+  private slideAttack(): Attack {
+    const b = this.body;
+    const h = SLIDE_HIT.box;
+    const x =
+      this.facing === 1
+        ? { minX: b.x + h.minX, maxX: b.x + h.maxX }
+        : { minX: b.x - h.maxX, maxX: b.x - h.minX };
+    return {
+      ownerId: this.id,
+      team: 'player',
+      box: { ...x, minY: b.y + h.minY, maxY: b.y + h.maxY },
+      damage: SLIDE_HIT.damage,
+      knockback: { x: SLIDE_HIT.knockback.x * this.facing, y: SLIDE_HIT.knockback.y },
+      hitstopTicks: SLIDE_HIT.hitstopTicks,
+      launches: false,
+      trips: true,
+      hitId: -this.slideSerial,
+      parryable: false,
+      activeFromTick: 0,
+    };
+  }
+
   /** The active hitboxes of the current move, in world space. */
   activeAttacks(): Attack[] {
+    if (this.state === 'slide') return [this.slideAttack()];
     const m = this.move;
     if (!m) return [];
     const out: Attack[] = [];
@@ -399,16 +449,20 @@ export class Player {
     if (!heavy && !light) return null;
     const button: 'light' | 'heavy' =
       heavy && (!light || this.heavyAge <= this.lightAge) ? 'heavy' : 'light';
+    const b = this.body;
+    const free = this.state !== 'dodge' && this.state !== 'slide';
+    // Down or up with Y picks a special move, even mid-string.
+    if (button === 'heavy' && free) {
+      if (b.grounded && has(input.held, 'down')) return 'heavy';
+      if (b.grounded && has(input.held, 'up')) return 'launcher';
+      if (!b.grounded && has(input.held, 'down')) return 'slam';
+    }
     const chained = current?.next?.[button];
     if (chained) return chained;
-    const b = this.body;
     if (this.state === 'dodge' && button === 'light') return 'dash';
-    if (this.state === 'dodge' || this.state === 'slide') return null;
-    if (b.grounded) {
-      if (button === 'heavy') return has(input.held, 'up') ? 'launcher' : 'heavy';
-      return 'light1';
-    }
-    return button === 'heavy' ? 'slam' : 'air1';
+    if (!free) return null;
+    if (b.grounded) return button === 'heavy' ? 'kick' : 'light1';
+    return button === 'heavy' ? 'airKick' : 'air1';
   }
 
   private startMove(name: MoveName, input: InputFrame, ctx: PlayerContext): void {
@@ -421,7 +475,7 @@ export class Player {
     this.moveSerial++;
     this.moveStartTick = ctx.tick;
     this.invulnerable = false;
-    if (name === 'heavy' || name === 'launcher' || name === 'slam') this.heavyAge = NEVER;
+    if (HEAVY_BUTTON_MOVES.has(name)) this.heavyAge = NEVER;
     else this.lightAge = NEVER;
     this.enter('attack');
     this.stateTicks = 0;
@@ -514,6 +568,7 @@ export class Player {
     if (pressed('dodge') && this.dodgeCooldown === 0) {
       if (b.grounded && held('down')) {
         this.enter('slide');
+        this.slideSerial++;
         b.height = T.slideHeight;
         this.dodgeCooldown = T.slideTicks + T.dodgeCooldownTicks;
         this.tickSlide(world);

@@ -72,7 +72,9 @@ describe('throwables', () => {
 
   it('pinecone splits into 3', () => {
     const { sim, pad } = setup(30);
-    pad.step(['up', 'bomb']);
+    pad.step(['cycle']);
+    pad.step();
+    pad.step(['bomb']);
     pad.step();
     expect(sim.projectiles.map((p) => p.kind)).toEqual(['pinecone']);
     let split = false;
@@ -85,7 +87,8 @@ describe('throwables', () => {
   it('puffball confuses', () => {
     const { sim, beetle, pad } = setup(1.8);
     const health = sim.player.health;
-    pad.step(['down', 'bomb']);
+    sim.player.selectedBomb = 'puffball';
+    pad.step(['bomb']);
     pad.step();
     let cloud = false;
     for (let t = 0; t < 60 && !cloud; t++) cloud = pad.step().includes('cloud');

@@ -420,7 +420,7 @@ export class Sim {
     if (atk.hitId >= PROJECTILE_HIT_BASE) {
       const pr = this.projectileFor(atk);
       if (pr && pr.throwId >= 0) this.stats.recordThrowHit(pr.throwId);
-    } else {
+    } else if (moveName !== 'slide') {
       this.stats.recordMelee(this.player.weapon);
     }
     target.health -= dealt;
@@ -479,7 +479,7 @@ export class Sim {
       this.landHit(target, atk, h.damage, 'shuriken');
     }
 
-    const moveName = p.move?.name ?? '';
+    const moveName = p.move?.name ?? (p.state === 'slide' ? 'slide' : '');
     for (const h of resolveHits(mine, this.actors, this.landed)) {
       const target = this.actors.find((a) => a.id === h.targetId);
       const atk = mine.find((a) => a.hitId === h.hitId);

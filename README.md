@@ -21,19 +21,23 @@ You can change it under Settings; the change applies to the next run.
 
 ## Controls
 
-| Action                  | Keyboard           | Gamepad    |
-| ----------------------- | ------------------ | ---------- |
-| Move                    | `A` `D` or `←` `→` | Left stick |
-| Jump, double jump       | `Space`            | Ⓐ          |
-| Glide (hold in the air) | hold `Space`       | hold Ⓐ     |
-| Light attack (combo)    | `J`                | Ⓧ          |
-| Heavy attack            | `K`                | Ⓨ          |
-| Block, parry (tap)      | `U`                | LB         |
-| Dodge roll              | `Shift`            | Ⓑ          |
-| Shuriken                | `L`                | RB         |
-| Bomb (hold to aim)      | `I`                | RT         |
-| Swap weapon             | `Q`                | D-pad ▲    |
-| Pause                   | `Esc`              | Start      |
+| Action                   | Keyboard                       | Gamepad                        |
+| ------------------------ | ------------------------------ | ------------------------------ |
+| Move                     | `A` `D` or `←` `→`             | Left stick                     |
+| Jump, double jump        | `Space`                        | Ⓐ                              |
+| Glide (hold in the air)  | hold `Space`                   | hold Ⓐ                         |
+| Punch (combo)            | `J`                            | Ⓧ                              |
+| Kick (twice: roundhouse) | `K`                            | Ⓨ                              |
+| Bash / launcher          | hold `S` / `W`, `K`            | hold stick ▼ / ▲, Ⓨ            |
+| Air kick / slam          | `K` / hold `S`, `K` in the air | Ⓨ / hold stick ▼, Ⓨ in the air |
+| Slide (hits and trips)   | hold `S`, `Shift`              | hold stick ▼, Ⓑ                |
+| Block, parry (tap)       | `U`                            | LB                             |
+| Dodge roll               | `Shift`                        | Ⓑ                              |
+| Shuriken                 | `L`                            | RB                             |
+| Bomb (hold to aim)       | `I`                            | RT                             |
+| Choose bomb              | `E`                            | D-pad ▼                        |
+| Swap weapon              | `Q`                            | D-pad ▲                        |
+| Pause                    | `Esc`                          | Start                          |
 
 If RT pauses and RB throws bombs, choose **Settings → Gamepad → Linux raw**. Auto uses
 that layout for unmapped pads with at least 15 buttons. Choose Standard to override it.

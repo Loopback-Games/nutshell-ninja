@@ -66,6 +66,8 @@ export interface Attack {
   unblockable?: boolean;
   /** A bomb blast: flips shelled enemies whatever side it comes from. */
   explosive?: boolean;
+  /** A low slide: gets under a shell and trips (flips) shelled enemies. */
+  trips?: boolean;
   /** Overrides the damage-based hitstun (a shuriken's short flinch). */
   hitstun?: number;
 }

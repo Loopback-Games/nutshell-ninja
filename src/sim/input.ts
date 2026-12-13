@@ -11,7 +11,8 @@ export type Action =
   | 'bomb'
   | 'dodge'
   | 'swap'
-  | 'pause';
+  | 'pause'
+  | 'cycle';
 
 const ORDER: readonly Action[] = [
   'left',
@@ -27,6 +28,8 @@ const ORDER: readonly Action[] = [
   'dodge',
   'swap',
   'pause',
+  // New actions go last, so recorded replays keep their bits.
+  'cycle',
 ];
 
 export const ACTION_BIT = Object.fromEntries(ORDER.map((a, i) => [a, 1 << i])) as Record<
@@ -81,10 +84,14 @@ export const KEY_BINDINGS: Readonly<Record<string, Action>> = {
   ShiftLeft: 'dodge',
   ShiftRight: 'dodge',
   KeyQ: 'swap',
+  KeyE: 'cycle',
   Escape: 'pause',
 };
 
-/** Standard Gamepad mapping button indices. Up comes from the stick only (D-pad up swaps). */
+/**
+ * Standard Gamepad mapping button indices. Up and down come from the stick only: D-pad up swaps
+ * weapons and D-pad down cycles the selected bomb.
+ */
 export const PAD_BUTTONS: Readonly<Record<number, Action>> = {
   0: 'jump',
   1: 'dodge',
@@ -95,7 +102,7 @@ export const PAD_BUTTONS: Readonly<Record<number, Action>> = {
   7: 'bomb',
   9: 'pause',
   12: 'swap',
-  13: 'down',
+  13: 'cycle',
   14: 'left',
   15: 'right',
 };

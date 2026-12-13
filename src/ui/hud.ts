@@ -201,7 +201,7 @@ export class Hud {
         b.count.textContent = String(n);
         b.box.classList.toggle('empty', n === 0);
       }
-      b.box.classList.toggle('current', k === p.bombKind);
+      b.box.classList.toggle('current', k === p.selectedBomb);
     }
 
     const combo = sim.style.combo;
