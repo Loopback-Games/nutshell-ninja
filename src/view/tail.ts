@@ -28,7 +28,9 @@ export class TailSpring {
   ) {}
 
   update(dt: number, rootVelocity: Vector3): void {
-    if (dt <= 0 || this.bones.length === 0) return;
+    const first = this.bones[0];
+    const last = this.bones[this.bones.length - 1];
+    if (dt <= 0 || !first || !last) return;
     this.time += dt;
     const accel = this.prevVel
       ? _a.copy(rootVelocity).sub(this.prevVel).divideScalar(dt)
@@ -36,8 +38,6 @@ export class TailSpring {
     this.prevVel = (this.prevVel ?? new Vector3()).copy(rootVelocity);
 
     // Tail direction (root → tip) in world space; lag force is -accel; torque = r × F.
-    const first = this.bones[0]!;
-    const last = this.bones[this.bones.length - 1]!;
     const r = last.getWorldPosition(_b).sub(first.getWorldPosition(new Vector3())).normalize();
     const torque = -(r.x * accel.y - r.y * accel.x);
     const sway = Math.sin(this.time * 2.1) * MathUtils.degToRad(2);
@@ -53,7 +53,8 @@ export class TailSpring {
       const w = WEIGHTS[i] ?? 1;
       const worldAngle = MathUtils.clamp((this.angle + sway) * w, -MAX_ANGLE, MAX_ANGLE);
       // World-axis rotation expressed in the bone's parent space, applied on top of the clip.
-      bone.parent!.getWorldQuaternion(_pq);
+      if (!bone.parent) return;
+      bone.parent.getWorldQuaternion(_pq);
       _q.setFromAxisAngle(Z, worldAngle);
       const local = _pq.clone().invert().multiply(_q).multiply(_pq);
       bone.quaternion.premultiply(local);

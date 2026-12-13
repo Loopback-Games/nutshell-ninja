@@ -27,6 +27,7 @@ fmt:
 
 lint:
     tsc --noEmit
+    node tools/no-non-null.mjs src
     prettier --check .
 
 security:

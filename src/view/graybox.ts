@@ -73,7 +73,8 @@ function wedge(x0: number, y0: number, x1: number, y1: number): BufferGeometry {
   ];
   const pos: number[] = [];
   for (let q = 0; q < p.length; q += 4) {
-    const [a, b, c, d] = [p[q]!, p[q + 1]!, p[q + 2]!, p[q + 3]!];
+    const [a, b, c, d] = [p[q], p[q + 1], p[q + 2], p[q + 3]];
+    if (!a || !b || !c || !d) continue;
     pos.push(...a, ...b, ...c, ...a, ...c, ...d);
   }
   const geo = new BufferGeometry();
