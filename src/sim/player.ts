@@ -85,7 +85,7 @@ export class Player {
   inventory: Inventory = structuredClone(INVENTORY_START);
   /** Ticks the held bomb has charged, or -1 when not aiming one. */
   bombCharge = -1;
-  bombKind: BombKind = 'acorn';
+  bombKind: BombKind = 'chestnut';
   /** Counts down after a throw, for the throw pose. */
   throwAnim = 0;
   /** Throws made this tick, for the sim to spawn. */
@@ -247,7 +247,7 @@ export class Player {
         vy: 0,
       });
     } else if (has(input.pressed, 'bomb')) {
-      const kind: BombKind = held('up') ? 'pinecone' : held('down') ? 'puffball' : 'acorn';
+      const kind: BombKind = held('up') ? 'pinecone' : held('down') ? 'puffball' : 'chestnut';
       if (this.inventory.bombs[kind] <= 0) {
         this.cues.push('empty');
         return;

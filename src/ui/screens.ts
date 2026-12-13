@@ -195,8 +195,8 @@ export function buildResults(
   const stats = el('dl', 'nn-stats nn-outline');
   const rows: Array<[string, string]> = [
     ['Time', formatTime(r.timeTicks)],
-    ['Acorns', `${r.acorns} / ${r.acornsTotal}`],
-    ['Golden acorns', `${r.golden} / ${r.goldenTotal}`],
+    ['Berries', `${r.berries} / ${r.berriesTotal}`],
+    ['Scrolls', `${r.scrolls} / ${r.scrollsTotal}`],
     ['Best combo', String(r.bestCombo)],
     ['Deaths', String(r.deaths)],
   ];

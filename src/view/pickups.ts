@@ -83,13 +83,13 @@ class PickupModels {
   make(kind: PickupKind): Object3D {
     const g = new Group();
     switch (kind) {
-      case 'acorn': {
+      case 'berry': {
         const a = this.ammo.acorn(false);
         a.scale.setScalar(0.9);
         g.add(a, this.halo(0.45, '#ffe6a0'));
         break;
       }
-      case 'goldenAcorn': {
+      case 'scroll': {
         const a = this.ammo.acorn(false);
         a.traverse((o) => {
           if (o instanceof Mesh) o.material = o.position.y > 0 ? this.goldCap : this.gold;
@@ -98,7 +98,7 @@ class PickupModels {
         g.add(a, this.halo(1.1, '#ffd36b'));
         break;
       }
-      case 'berry':
+      case 'acorn':
         for (const [x, y, z] of [
           [0, 0, 0],
           [0.09, 0.05, 0.03],
@@ -116,8 +116,8 @@ class PickupModels {
           g.add(l, this.halo(0.5, '#ffb0b8'));
         }
         break;
-      case 'bombAcorn':
-        g.add(this.ammo.forDrop('acorn'));
+      case 'bombChestnut':
+        g.add(this.ammo.forDrop('chestnut'));
         break;
       case 'bombPinecone':
         g.add(this.ammo.forDrop('pinecone'));
@@ -234,7 +234,7 @@ export class PickupsView {
       if (!obj.visible) return;
       const ph = Number(obj.userData.phase);
       obj.position.y = Number(obj.userData.baseY) + Math.sin(this.time * 2.4 + ph) * 0.06;
-      obj.rotation.y = this.time * (p.kind === 'goldenAcorn' ? 1.6 : 1.1) + ph;
+      obj.rotation.y = this.time * (p.kind === 'scroll' ? 1.6 : 1.1) + ph;
     });
     for (const [id, post] of this.posts) {
       const on = sim.checkpoint.id === id;

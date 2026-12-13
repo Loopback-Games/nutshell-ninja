@@ -194,7 +194,7 @@ export class Models {
       }
       case 'stinger':
         return this.stinger();
-      case 'acorn':
+      case 'chestnut':
         return this.acorn(true);
       case 'pinecone':
         return this.pinecone(true);
@@ -216,7 +216,7 @@ export class Models {
         }
         return g;
       }
-      case 'acorn':
+      case 'chestnut':
         return this.acorn(false);
       case 'pinecone':
         return this.pinecone(false);

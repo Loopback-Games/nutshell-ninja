@@ -55,10 +55,9 @@ describe('sound map', () => {
     const at = { x: 0, y: 0 };
     expect(sfxFor({ type: 'hit', ...at, data: { damage: 1 } })?.name).toBe('hit');
     expect(sfxFor({ type: 'hit', ...at, data: { damage: 4 } })?.name).toBe('heavyHit');
-    expect(sfxFor({ type: 'pickup', ...at, data: { kind: 'goldenAcorn' } })?.name).toBe(
-      'golden',
-    );
-    expect(sfxFor({ type: 'pickup', ...at, data: { kind: 'berry' } })?.name).toBe('berry');
+    expect(sfxFor({ type: 'pickup', ...at, data: { kind: 'scroll' } })?.name).toBe('golden');
+    expect(sfxFor({ type: 'pickup', ...at, data: { kind: 'acorn' } })?.name).toBe('berry');
+    expect(sfxFor({ type: 'pickup', ...at, data: { kind: 'berry' } })?.name).toBe('acorn');
     expect(sfxFor({ type: 'fade', ...at })).toBeNull();
   });
 });

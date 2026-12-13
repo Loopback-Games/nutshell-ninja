@@ -6,12 +6,12 @@ import { DT } from './loop';
 import type { Sim } from './sim';
 import { TUNING } from './tuning';
 
-export type BombKind = 'acorn' | 'pinecone' | 'puffball';
+export type BombKind = 'chestnut' | 'pinecone' | 'puffball';
 export type AmmoKind = 'shurikens' | BombKind;
 export const PROJECTILE_KINDS = [
   'shuriken',
   'stinger',
-  'acorn',
+  'chestnut',
   'pinecone',
   'puffball',
   'bomblet',
@@ -25,17 +25,22 @@ export interface Inventory {
 
 export const INVENTORY_MAX: Inventory = {
   shurikens: 10,
-  bombs: { acorn: 5, pinecone: 3, puffball: 2 },
+  bombs: { chestnut: 5, pinecone: 3, puffball: 2 },
 };
 export const INVENTORY_START: Inventory = {
   shurikens: 10,
-  bombs: { acorn: 3, pinecone: 1, puffball: 1 },
+  bombs: { chestnut: 3, pinecone: 1, puffball: 1 },
 };
-export const AMMO_KINDS: readonly AmmoKind[] = ['shurikens', 'acorn', 'pinecone', 'puffball'];
+export const AMMO_KINDS: readonly AmmoKind[] = [
+  'shurikens',
+  'chestnut',
+  'pinecone',
+  'puffball',
+];
 /** How much one pickup of each kind restores. */
 export const AMMO_PICKUP: Readonly<Record<AmmoKind, number>> = {
   shurikens: 5,
-  acorn: 1,
+  chestnut: 1,
   pinecone: 1,
   puffball: 1,
 };
@@ -52,7 +57,7 @@ export const REFLECTED_STINGER = { speed: 14, damage: 3 } as const;
 export const BOMB_GRAVITY = 30;
 export const MAX_CHARGE_TICKS = 96;
 const LAUNCH_ANGLE = (50 * Math.PI) / 180;
-const ACORN = { fuse: 144, radius: 2.2, damage: 4, knockback: 10 } as const;
+const CHESTNUT = { fuse: 144, radius: 2.2, damage: 4, knockback: 10 } as const;
 const BOMBLET = { speed: 7, radius: 1.4, damage: 2, knockback: 6, fuse: 120 } as const;
 const PINECONE_FUSE = 240;
 const PUFFBALL_FUSE = 60;
@@ -65,7 +70,7 @@ const ROLL_FRICTION = 8;
 const RADIUS: Readonly<Record<ProjectileKind, number>> = {
   shuriken: 0.12,
   stinger: 0.1,
-  acorn: 0.16,
+  chestnut: 0.16,
   pinecone: 0.18,
   puffball: 0.2,
   bomblet: 0.1,
@@ -176,12 +181,12 @@ function flyStep(b: Body, gravity: number, world: CollisionWorld): Contact {
 }
 
 /**
- * The flight path of an acorn bomb thrown with velocity v from `from` (its bottom-center),
+ * The flight path of a chestnut bomb thrown with velocity v from `from` (its bottom-center),
  * up to and including its first contact. Points are the bomb's center.
  */
 export function predictArc(v: Vec2, from: Vec2, world: CollisionWorld, steps: number): Vec2[] {
-  const b = makeBody('acorn', from.x, from.y, v.x, v.y);
-  const r = RADIUS.acorn;
+  const b = makeBody('chestnut', from.x, from.y, v.x, v.y);
+  const r = RADIUS.chestnut;
   const out: Vec2[] = [{ x: b.x, y: b.y + r }];
   for (let i = 0; i < steps; i++) {
     const contact = flyStep(b, BOMB_GRAVITY, world);
@@ -254,8 +259,8 @@ export class Projectile {
     this.body = makeBody(kind, x, y, vx, vy);
     this.damage = kind === 'stinger' ? STINGER.damage : SHURIKEN.damage;
     this.fuse =
-      kind === 'acorn'
-        ? ACORN.fuse
+      kind === 'chestnut'
+        ? CHESTNUT.fuse
         : kind === 'pinecone'
           ? PINECONE_FUSE
           : kind === 'puffball'
@@ -329,9 +334,9 @@ export class Projectile {
       sim.actors.some((a) => a.health > 0 && overlaps(bodyBox(a.body), bodyBox(b)));
 
     switch (this.kind) {
-      case 'acorn':
+      case 'chestnut':
         this.bounce(contact, vyBefore);
-        if (touchesEnemy || this.fuse <= 0) this.detonate(sim, { ...ACORN, launches: true });
+        if (touchesEnemy || this.fuse <= 0) this.detonate(sim, { ...CHESTNUT, launches: true });
         break;
       case 'bomblet':
         if ((contact !== 'none' && this.age > 2) || touchesEnemy || this.fuse <= 0) {

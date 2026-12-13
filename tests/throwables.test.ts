@@ -59,7 +59,7 @@ describe('throwables', () => {
     expect(exploded).toBe(true);
     expect(beetle.state).toBe('flipped');
     expect(beetle.health).toBe(8 - 4);
-    expect(sim.player.inventory.bombs.acorn).toBe(2);
+    expect(sim.player.inventory.bombs.chestnut).toBe(2);
   });
 
   it('pinecone splits into 3', () => {
@@ -92,7 +92,7 @@ describe('throwables', () => {
 
   it('inventory caps', () => {
     const inv = structuredClone(INVENTORY_MAX);
-    expect(addAmmo(inv, 'acorn')).toBe(false);
+    expect(addAmmo(inv, 'chestnut')).toBe(false);
     expect(addAmmo(inv, 'shurikens')).toBe(false);
     expect(inv).toEqual(INVENTORY_MAX);
     inv.bombs.pinecone = 2;
@@ -102,7 +102,7 @@ describe('throwables', () => {
     // A drop at full ammo stays on the ground.
     const { sim, pad } = setup(30);
     sim.player.inventory = structuredClone(INVENTORY_MAX);
-    sim.spawnDrop('acorn', sim.player.body.x, sim.player.body.y);
+    sim.spawnDrop('chestnut', sim.player.body.x, sim.player.body.y);
     pad.run(10);
     expect(sim.player.inventory).toEqual(INVENTORY_MAX);
     expect(sim.drops).toHaveLength(1);

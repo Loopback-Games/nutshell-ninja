@@ -22,7 +22,7 @@ const colliders: Collider[] = [
   // Meadow 0–60: a step, a double-jump ledge, a thorn ditch to glide over.
   solid(0, 36, 0, -6),
   solid(13, 27, 1.2, -2),
-  oneway(17, 20, 4.8), // golden perch above the step
+  oneway(17, 20, 4.8), // scroll perch above the step
   solid(27, 36, 4.2, -2),
   solid(36, 44, -1.5, -6), // ditch floor
   hazard('thorns', 36, 44, -1.5, -0.9),
@@ -33,7 +33,7 @@ const colliders: Collider[] = [
   solid(72, 75, 2.8, 0.7), // slide-under
   oneway(102, 106, 2),
   oneway(108, 112, 4),
-  oneway(113, 116, 6.5), // golden perch
+  oneway(113, 116, 6.5), // scroll perch
 
   // Canopy 130–210: walk under the trunks into a wall-jump shaft, then branch to branch.
   solid(146, 147, 14, 1.2), // trunk B
@@ -42,18 +42,18 @@ const colliders: Collider[] = [
   oneway(163, 168, 12),
   oneway(171, 176, 12.5), // nunchaku branch
   oneway(179, 184, 12),
-  oneway(186, 189, 15.5), // golden branch
+  oneway(186, 189, 15.5), // scroll branch
   oneway(188, 194, 11.5),
   solid(197, 199, 10, -6), // trunk C blocks the ground path
 
-  // Creek 210–280: logs over the water, with a high road for the golden acorn.
+  // Creek 210–280: logs over the water, with a high road for the scroll.
   solid(222, 268, -3, -6),
   hazard('water', 222, 268, -3, -0.4),
   oneway(225, 229, 0.3),
   oneway(232, 236, 0.3),
   oneway(239, 243, 0.6),
   oneway(244, 247, 3),
-  oneway(249, 252, 5.5), // golden perch
+  oneway(249, 252, 5.5), // scroll perch
   oneway(246, 250, 0.3),
   oneway(253, 257, 0.3),
   oneway(260, 264, 0.6),
@@ -62,15 +62,15 @@ const colliders: Collider[] = [
   solid(268, 420, 0, -6),
   solid(300, 310, 1.5, -2),
   oneway(311, 316, 4),
-  oneway(318, 323, 6.5), // golden perch
+  oneway(318, 323, 6.5), // scroll perch
   solid(328, 330, 2, -2), // stump
 ];
 
 /** Pickups, standing a little above their surface. */
 const at = (x: number, surface: number, lift = 0.5): Vec2 => ({ x, y: surface + lift });
-const acorns = (from: number, to: number, surface: number, step = 1.2) => {
+const berries = (from: number, to: number, surface: number, step = 1.2) => {
   const out: LevelDef['pickups'] = [];
-  for (let x = from; x <= to; x += step) out.push({ kind: 'acorn', ...at(x, surface) });
+  for (let x = from; x <= to; x += step) out.push({ kind: 'berry', ...at(x, surface) });
   return out;
 };
 
@@ -130,46 +130,46 @@ export const whisperingOaks: LevelDef = {
   ],
   pickups: [
     // Meadow
-    ...acorns(5, 10, 0),
-    ...acorns(14, 25, 1.2, 1.5),
-    ...acorns(28, 34, 4.2),
-    { kind: 'goldenAcorn', ...at(18.5, 4.8, 0.6) },
-    { kind: 'berry', ...at(47, 0) },
+    ...berries(5, 10, 0),
+    ...berries(14, 25, 1.2, 1.5),
+    ...berries(28, 34, 4.2),
+    { kind: 'scroll', ...at(18.5, 4.8, 0.6) },
+    { kind: 'acorn', ...at(47, 0) },
     // Roots
-    ...acorns(64, 70, 0),
-    ...acorns(78, 96, 0, 2),
-    ...acorns(103, 105, 2, 1),
-    ...acorns(109, 111, 4, 1),
-    { kind: 'goldenAcorn', ...at(114.5, 6.5, 0.6) },
+    ...berries(64, 70, 0),
+    ...berries(78, 96, 0, 2),
+    ...berries(103, 105, 2, 1),
+    ...berries(109, 111, 4, 1),
+    { kind: 'scroll', ...at(114.5, 6.5, 0.6) },
     { kind: 'shurikens', ...at(90, 0) },
-    { kind: 'berry', ...at(126, 0) },
+    { kind: 'acorn', ...at(126, 0) },
     // Canopy
-    ...acorns(136, 143, 0),
-    ...acorns(156, 159, 11, 1),
-    ...acorns(164, 167, 12, 1),
-    ...acorns(180, 183, 12, 1),
+    ...berries(136, 143, 0),
+    ...berries(156, 159, 11, 1),
+    ...berries(164, 167, 12, 1),
+    ...berries(180, 183, 12, 1),
     { kind: 'nunchaku', ...at(173.5, 12.5, 0.6) },
-    { kind: 'goldenAcorn', ...at(187.5, 15.5, 0.6) },
-    { kind: 'bombAcorn', ...at(190, 11.5) },
-    { kind: 'berry', ...at(204, 0) },
+    { kind: 'scroll', ...at(187.5, 15.5, 0.6) },
+    { kind: 'bombChestnut', ...at(190, 11.5) },
+    { kind: 'acorn', ...at(204, 0) },
     // Creek
-    ...acorns(226, 228, 0.3, 1),
-    ...acorns(233, 235, 0.3, 1),
-    ...acorns(254, 256, 0.3, 1),
-    ...acorns(261, 263, 0.6, 1),
-    { kind: 'goldenAcorn', ...at(250.5, 5.5, 0.6) },
+    ...berries(226, 228, 0.3, 1),
+    ...berries(233, 235, 0.3, 1),
+    ...berries(254, 256, 0.3, 1),
+    ...berries(261, 263, 0.6, 1),
+    { kind: 'scroll', ...at(250.5, 5.5, 0.6) },
     { kind: 'bombPuffball', ...at(245.5, 3) },
-    { kind: 'berry', ...at(272, 0) },
+    { kind: 'acorn', ...at(272, 0) },
     // Gauntlet
-    ...acorns(286, 296, 0, 2),
-    ...acorns(302, 308, 1.5, 1.5),
-    { kind: 'goldenAcorn', ...at(320.5, 6.5, 0.6) },
+    ...berries(286, 296, 0, 2),
+    ...berries(302, 308, 1.5, 1.5),
+    { kind: 'scroll', ...at(320.5, 6.5, 0.6) },
     { kind: 'bombPinecone', ...at(313.5, 4) },
     { kind: 'shurikens', ...at(326, 0) },
-    { kind: 'berry', ...at(352, 0) },
+    { kind: 'acorn', ...at(352, 0) },
     // Boss
-    { kind: 'berry', ...at(366, 0) },
-    { kind: 'bombAcorn', ...at(369, 0) },
+    { kind: 'acorn', ...at(366, 0) },
+    { kind: 'bombChestnut', ...at(369, 0) },
   ],
   enemies: [
     // Meadow: the first beetles, where shuriken and bombs are taught.

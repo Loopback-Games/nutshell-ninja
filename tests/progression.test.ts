@@ -57,35 +57,50 @@ describe('weapons', () => {
 });
 
 describe('pickups', () => {
-  it('acorns score and golden acorns are tracked by index', () => {
+  it('berries score and scrolls are tracked by index', () => {
     const { sim, pad } = setup({
       ...arena(),
       pickups: [
-        { kind: 'acorn', x: 1, y: 0.4 },
-        { kind: 'goldenAcorn', x: 2, y: 0.4 },
-        { kind: 'acorn', x: 30, y: 0.4 },
-        { kind: 'goldenAcorn', x: 3, y: 0.4 },
+        { kind: 'berry', x: 1, y: 0.4 },
+        { kind: 'scroll', x: 2, y: 0.4 },
+        { kind: 'berry', x: 30, y: 0.4 },
+        { kind: 'scroll', x: 3, y: 0.4 },
       ],
     });
     const events = pad.run(60, () => ['right']);
     expect(events.filter((e) => e === 'pickup')).toHaveLength(3);
     expect(sim.score).toBe(10);
-    expect(sim.goldenAcorns).toEqual([1, 3]);
+    expect(sim.scrolls).toEqual([1, 3]);
     expect(sim.pickups.map((p) => p.collected)).toEqual([true, true, false, true]);
   });
 
-  it('berry heals capped', () => {
+  it('acorns heal one acorn, capped', () => {
     const { sim, pad } = setup({
       ...arena(),
       pickups: [
-        { kind: 'berry', x: 1, y: 0.4 },
-        { kind: 'berry', x: 2, y: 0.4 },
+        { kind: 'acorn', x: 1, y: 0.4 },
+        { kind: 'acorn', x: 3, y: 0.4 },
       ],
     });
     const max = sim.params.playerHealth;
     sim.player.health = max - 3;
-    pad.run(60, () => ['right']);
+    let afterFirst = -1;
+    for (let t = 0; t < 60; t++) {
+      pad.step(['right']);
+      if (afterFirst < 0 && sim.pickups[0]?.collected) afterFirst = sim.player.health;
+    }
+    expect(afterFirst).toBe(max - 1);
     expect(sim.player.health).toBe(max);
+    expect(sim.pickups.every((p) => p.collected)).toBe(true);
+  });
+
+  it('berries do not heal', () => {
+    const { sim, pad } = setup({ ...arena(), pickups: [{ kind: 'berry', x: 1, y: 0.4 }] });
+    const max = sim.params.playerHealth;
+    sim.player.health = max - 2;
+    pad.run(60, () => ['right']);
+    expect(sim.pickups[0]?.collected).toBe(true);
+    expect(sim.player.health).toBe(max - 2);
   });
 
   it('ammo pickups refill, and are left lying when full', () => {
@@ -140,20 +155,20 @@ describe('checkpoints and hazards', () => {
     expect(sim.player.health).toBe(max - 1);
   });
 
-  it('ko respawn restores health and keeps collected golden acorns', () => {
+  it('ko respawn restores health and keeps collected scrolls', () => {
     const level = creek({
-      pickups: [{ kind: 'goldenAcorn', x: 2, y: 0.4 }],
+      pickups: [{ kind: 'scroll', x: 2, y: 0.4 }],
       enemies: [{ kind: 'beetle', x: 20, y: 0 }],
       sections: [{ id: 'a', fromX: -20, toX: 40, mood: 'meadow' }],
     });
     const { sim, pad } = setup(level);
     pad.run(40, () => ['right']);
-    expect(sim.goldenAcorns).toEqual([0]);
+    expect(sim.scrolls).toEqual([0]);
     const beetle = sim.actors[0];
     if (!beetle) throw new Error('no beetle');
     beetle.health = 3;
     sim.player.inventory.shurikens = 0;
-    sim.player.inventory.bombs.acorn = 5;
+    sim.player.inventory.bombs.chestnut = 5;
     sim.player.health = 2;
     const events: string[] = [];
     for (let t = 0; t < 300 && !events.includes('respawn'); t++)
@@ -164,9 +179,9 @@ describe('checkpoints and hazards', () => {
     expect(sim.player.state).not.toBe('ko');
     // She reappears at the post and takes one step right on the same tick.
     expect(sim.player.body.x).toBeCloseTo(3, 1);
-    expect(sim.goldenAcorns).toEqual([0]);
+    expect(sim.scrolls).toEqual([0]);
     expect(sim.player.inventory.shurikens).toBe(INVENTORY_START.shurikens);
-    expect(sim.player.inventory.bombs.acorn).toBe(5);
+    expect(sim.player.inventory.bombs.chestnut).toBe(5);
     // The section's enemies come back fresh.
     expect(sim.actors).toHaveLength(1);
     expect(sim.actors[0]?.health).toBe(8);

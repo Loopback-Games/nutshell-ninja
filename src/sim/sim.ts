@@ -61,10 +61,10 @@ export class Sim {
   readonly clouds: Cloud[] = [];
   readonly drops: AmmoDrop[] = [];
   readonly pickups: PickupState[];
-  /** Score from acorns. */
+  /** Score from berries. */
   score = 0;
-  /** Level pickup indexes of the golden acorns found, ascending. */
-  readonly goldenAcorns: number[] = [];
+  /** Level pickup indexes of the scrolls found, ascending. */
+  readonly scrolls: number[] = [];
   /** Where the next respawn puts her: the level spawn until a checkpoint is lit. */
   checkpoint: Checkpoint;
   /** Fade ticks left before she reappears at the checkpoint; the world holds still meanwhile. */
@@ -303,7 +303,7 @@ export class Sim {
     if (this.respawnFull) {
       const inv = p.inventory;
       inv.shurikens = Math.max(inv.shurikens, INVENTORY_START.shurikens);
-      for (const k of ['acorn', 'pinecone', 'puffball'] as const) {
+      for (const k of ['chestnut', 'pinecone', 'puffball'] as const) {
         inv.bombs[k] = Math.max(inv.bombs[k], INVENTORY_START.bombs[k]);
       }
       this.resetSection(cp.x);

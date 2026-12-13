@@ -48,7 +48,7 @@ export const ICONS = {
   shuriken:
     `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l3 10 11 4-11 3-3 11-3-11-11-3 11-4z" fill="#c8823e" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/>` +
     `<circle cx="16" cy="16" r="3" fill="${INK}"/></svg>`,
-  acorn: acornSvg('#d48a40', '#7a4a24', true, ''),
+  chestnut: acornSvg('#d48a40', '#7a4a24', true, ''),
   pinecone:
     `<svg viewBox="0 0 32 36" aria-hidden="true"><path d="M16 2C25 8 27 22 16 34C5 22 7 8 16 2z" fill="#9a5a2c" stroke="${INK}" stroke-width="2.4"/>` +
     `<path d="M9 13l7 4 7-4M8 20l8 5 8-5M10 27l6 4 6-4" stroke="${INK}" stroke-width="1.8" fill="none"/></svg>`,
@@ -57,7 +57,7 @@ export const ICONS = {
     `<circle cx="11" cy="14" r="1.8" fill="#b9ad90"/><circle cx="19" cy="12" r="1.4" fill="#b9ad90"/><circle cx="20" cy="21" r="2" fill="#b9ad90"/><circle cx="12" cy="22" r="1.3" fill="#b9ad90"/></svg>`,
 } as const;
 
-const BOMBS: readonly BombKind[] = ['acorn', 'pinecone', 'puffball'];
+const BOMBS: readonly BombKind[] = ['chestnut', 'pinecone', 'puffball'];
 /** A combo counter shows from this many hits. */
 const COMBO_SHOW = 2;
 

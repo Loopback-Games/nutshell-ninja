@@ -4,13 +4,14 @@ import type { Sim } from './sim';
 import { addAmmo, type AmmoKind } from './throwables';
 
 export const PICKUP_RADIUS = 0.6;
-export const ACORN_SCORE = 10;
-export const BERRY_HEAL = 2;
+export const BERRY_SCORE = 10;
+/** One acorn of health: two half-points. */
+export const ACORN_HEAL = 2;
 /** How close (horizontally) the player must come to a checkpoint post to light it. */
 export const CHECKPOINT_REACH = 0.6;
 
 export interface PickupState {
-  /** Index into the level's pickup list; golden acorns are reported by it. */
+  /** Index into the level's pickup list; scrolls are reported by it. */
   readonly index: number;
   readonly kind: PickupKind;
   readonly x: number;
@@ -25,7 +26,7 @@ export interface Checkpoint {
 }
 
 const AMMO: Partial<Record<PickupKind, AmmoKind>> = {
-  bombAcorn: 'acorn',
+  bombChestnut: 'chestnut',
   bombPinecone: 'pinecone',
   bombPuffball: 'puffball',
   shurikens: 'shurikens',
@@ -43,15 +44,15 @@ export function distanceToPlayer(sim: Sim, at: Vec2): number {
 export function applyPickup(sim: Sim, p: PickupState): boolean {
   const player = sim.player;
   switch (p.kind) {
-    case 'acorn':
-      sim.score += ACORN_SCORE;
-      return true;
-    case 'goldenAcorn':
-      sim.goldenAcorns.push(p.index);
-      sim.goldenAcorns.sort((a, b) => a - b);
-      return true;
     case 'berry':
-      player.health = Math.min(player.maxHealth, player.health + BERRY_HEAL);
+      sim.score += BERRY_SCORE;
+      return true;
+    case 'scroll':
+      sim.scrolls.push(p.index);
+      sim.scrolls.sort((a, b) => a - b);
+      return true;
+    case 'acorn':
+      player.health = Math.min(player.maxHealth, player.health + ACORN_HEAL);
       return true;
     case 'nunchaku':
       player.hasNunchaku = true;

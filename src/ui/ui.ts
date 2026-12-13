@@ -155,7 +155,7 @@ export class Ui {
       !prev ||
       ranks.indexOf(r.rank) > ranks.indexOf(prev.rank) ||
       (r.rank === prev.rank && r.timeTicks < prev.timeTicks);
-    const golden = r.goldenFound.map((g, i) => g || (prev?.golden[i] ?? false));
+    const golden = r.scrollsFound.map((g, i) => g || (prev?.golden[i] ?? false));
     this.save.best[levelId] = better
       ? { timeTicks: r.timeTicks, rank: r.rank, golden }
       : { ...(prev ?? { timeTicks: r.timeTicks, rank: r.rank }), golden };

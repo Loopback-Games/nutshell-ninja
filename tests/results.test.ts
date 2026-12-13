@@ -31,29 +31,29 @@ class MemoryStorage implements Storage {
 
 const PAR = 1000;
 const run = (over: Partial<Parameters<typeof levelRank>[0]> = {}) =>
-  levelRank({ timeTicks: PAR, parTicks: PAR, deaths: 0, bestStyle: 'S', golden: 5, ...over });
+  levelRank({ timeTicks: PAR, parTicks: PAR, deaths: 0, bestStyle: 'S', scrolls: 5, ...over });
 
 describe('levelRank', () => {
   it('a perfect run is S and a disaster is D', () => {
     expect(run()).toBe('S');
-    expect(run({ timeTicks: PAR * 3, deaths: 9, bestStyle: 'D', golden: 0 })).toBe('D');
+    expect(run({ timeTicks: PAR * 3, deaths: 9, bestStyle: 'D', scrolls: 0 })).toBe('D');
   });
 
-  it('weights time 40%, style 30%, deaths 20%, golden 10%', () => {
+  it('weights time 40%, style 30%, deaths 20%, scrolls 10%', () => {
     // 0.4 + 0.3 + 0.2 + 0 = 0.9: exactly the S line.
-    expect(run({ golden: 0 })).toBe('S');
+    expect(run({ scrolls: 0 })).toBe('S');
     // 0.4 + 0.225 + 0.2 + 0 = 0.825.
-    expect(run({ golden: 0, bestStyle: 'A' })).toBe('A');
+    expect(run({ scrolls: 0, bestStyle: 'A' })).toBe('A');
     // Time at twice par scores nothing: 0 + 0.3 + 0.2 + 0.1 = 0.6.
     expect(run({ timeTicks: PAR * 2 })).toBe('B');
     // 0 + 0.15 + 0.2 + 0 = 0.35: exactly the C line.
-    expect(run({ timeTicks: PAR * 2, bestStyle: 'B', golden: 0 })).toBe('C');
+    expect(run({ timeTicks: PAR * 2, bestStyle: 'B', scrolls: 0 })).toBe('C');
     // One death fewer points than none: 0 + 0.15 + 0.16 + 0 = 0.31.
-    expect(run({ timeTicks: PAR * 2, bestStyle: 'B', golden: 0, deaths: 1 })).toBe('D');
+    expect(run({ timeTicks: PAR * 2, bestStyle: 'B', scrolls: 0, deaths: 1 })).toBe('D');
   });
 
   it('beating par scores no more than matching it', () => {
-    expect(run({ timeTicks: PAR / 2, golden: 0, bestStyle: 'A' })).toBe('A');
+    expect(run({ timeTicks: PAR / 2, scrolls: 0, bestStyle: 'A' })).toBe('A');
   });
 });
 
@@ -180,7 +180,13 @@ describe('run results', () => {
     const r = runResults(sim);
     expect(r.timeTicks).toBe(240);
     expect(r.parTicks).toBe(DEFAULT_PAR_TICKS);
-    expect(r).toMatchObject({ acorns: 0, golden: 0, goldenTotal: 0, deaths: 0, bestCombo: 0 });
+    expect(r).toMatchObject({
+      berries: 0,
+      scrolls: 0,
+      scrollsTotal: 0,
+      deaths: 0,
+      bestCombo: 0,
+    });
     expect(r.rank).toMatch(/^[DCBAS]$/);
   });
 });

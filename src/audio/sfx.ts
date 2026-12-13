@@ -141,9 +141,9 @@ export function sfxFor(e: SimEvent): { name: SfxName; opts: SfxOptions } | null 
   if (e.type === 'hit' && typeof d?.damage === 'number' && d.damage >= 3) name = 'heavyHit';
   if (e.type === 'pickup') {
     const kind = d?.kind;
-    if (kind === 'goldenAcorn') name = 'golden';
-    else if (kind === 'berry') name = 'berry';
-    else if (kind !== 'acorn') opts.pitch = 0.8; // ammo
+    if (kind === 'scroll') name = 'golden';
+    else if (kind === 'acorn') name = 'berry';
+    else if (kind !== 'berry') opts.pitch = 0.8; // ammo
   }
   if (e.type === 'swing' && typeof d?.move === 'string' && d.move.includes('heavy'))
     opts.pitch = 0.75;
