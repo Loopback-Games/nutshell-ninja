@@ -255,6 +255,11 @@ export class Ui {
     const menu = this.menu;
     if (!menu) return;
     const item = menu.items[this.selected];
+    if (menu.horizontal) {
+      if (n === 'up' || n === 'down') return;
+      if (n === 'left') n = 'up';
+      else if (n === 'right') n = 'down';
+    }
     this.hooks.onNav?.(n === 'ok' || n === 'start' || n === 'back' ? 'select' : 'move');
     switch (n) {
       case 'up':

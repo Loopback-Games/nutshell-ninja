@@ -89,6 +89,7 @@ export function badgerKey(state: BadgerState, vx: number): BadgerKey {
     case 'chargeWindup':
       return 'windup';
     case 'charge':
+    case 'skid':
       return 'charge';
     case 'wallStun':
       return 'stun';
@@ -478,7 +479,8 @@ class ModelBadger implements BadgerView {
       const flight = actor.body.grounded ? 1 : (1 - actor.body.vy / BADGER.slamJumpVy) / 2;
       this.view.play(key, { phase: flight ** 2, fade: 0.035 });
     } else if (actor && sec && key !== 'ko') {
-      const t = actor.stateTicks / (sec * SIM_HZ);
+      const ticks = key === 'windup' ? actor.windupTicks : sec * SIM_HZ;
+      const t = actor.stateTicks / ticks;
       const phase = key === 'tell' ? t ** 2 : key === 'stun' ? 1 - (1 - t) ** 3 : t;
       // The tell ends at full reach, on the same frame the active claw starts.
       const fade = key === 'claw' || key === 'recover' ? 0 : key === 'stun' ? 0.04 : 0.085;

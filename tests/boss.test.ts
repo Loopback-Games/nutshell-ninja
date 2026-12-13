@@ -124,6 +124,46 @@ describe('Bramble Badger', () => {
     expect(stun).toBe(BADGER.wallStunTicks);
   });
 
+  it('a charge in open ground overshoots her and skids to a stop, no wall', () => {
+    const { sim, pad, boss } = fight();
+    sim.player.body.x = 15;
+    boss.startAttack('charge');
+    until(pad, 200, () => boss.state === 'charge');
+    // Out of the way behind it: the charge keeps the stop it aimed at.
+    sim.player.body.x = 29;
+    const events = until(pad, 600, () => boss.state === 'recover');
+    expect(events).not.toContain('wallStun');
+    expect(events).not.toContain('playerHurt');
+    expect(boss.body.x).toBeLessThan(15 - BADGER.chargeOvershoot + 0.1);
+    expect(boss.body.x).toBeGreaterThan(15 - BADGER.chargeOvershoot - 1.5);
+  });
+
+  it('from phase 2 a skid turns into a quicker charge back', () => {
+    const { sim, pad, boss } = fight();
+    boss.health = phaseStartHealth(sim.params.bossHealth, 2);
+    until(pad, 400, () => boss.state === 'idle');
+    sim.player.body.x = 15;
+    boss.body.x = 27;
+    boss.startAttack('charge');
+    until(pad, 200, () => boss.state === 'charge');
+    sim.player.body.x = 29;
+    until(pad, 600, () => boss.state === 'skid');
+    expect(boss.facing).toBe(-1);
+    until(pad, 600, () => boss.state === 'chargeWindup');
+    let windup = 0;
+    until(
+      pad,
+      200,
+      () => boss.state === 'charge',
+      () => {
+        windup++;
+        return [];
+      },
+    );
+    expect(windup).toBe(BADGER.rechargeWindupTicks);
+    expect(boss.facing).toBe(1);
+  });
+
   it('shockwave jumpable', () => {
     const slamAt = (jump: boolean) => {
       const { sim, pad, boss } = fight();

@@ -14,6 +14,7 @@ export type BadgerState =
   | 'idle'
   | 'chargeWindup'
   | 'charge'
+  | 'skid'
   | 'wallStun'
   | 'slamWindup'
   | 'slamAir'
@@ -34,6 +35,11 @@ export const BADGER = {
   chargeWindupTicks: 84,
   chargeSpeed: 9,
   chargeDamage: 3,
+  /** A charge aims this far past where Hazel stood, then skids: only a baited charge hits a wall. */
+  chargeOvershoot: 3,
+  skidTicks: 36,
+  /** From phase 2 a skid turns straight into a quicker charge back the other way. */
+  rechargeWindupTicks: 48,
   wallStunTicks: 144,
   slamWindupTicks: 108,
   slamJumpVy: 11,
@@ -92,7 +98,8 @@ const PATTERNS: Record<BadgerPhase, readonly BadgerAttack[]> = {
 };
 
 /**
- * The Bramble Badger. Phase 1 charges and slams; phase 2 adds thorn vines and summons beetles;
+ * The Bramble Badger. Phase 1 charges (past Hazel, then skids; a wall it reaches dazes it) and
+ * slams; phase 2 adds thorn vines and summons beetles;
  * phase 3 adds a parryable claw combo, and three parries in a row stagger it. It has super armor
  * except while staggered, and a KO'd player sends it back to the start of its current phase.
  */
@@ -112,6 +119,11 @@ export class Badger extends Enemy {
   private parries = 0;
   private vineTimer: number = BADGER.vineEveryTicks / 2;
   private summonedThisPhase = false;
+  /** Where the current charge means to stop. */
+  private chargeStop = 0;
+  /** Wind-up length of the current charge: the opener's, or the quicker turn-back's. */
+  windupTicks: number = BADGER.chargeWindupTicks;
+  private recharged = false;
 
   constructor(
     id: number,
@@ -187,8 +199,11 @@ export class Badger extends Enemy {
   override confuse(): void {}
 
   startAttack(kind: BadgerAttack): void {
-    if (kind === 'charge') this.enter('chargeWindup');
-    else if (kind === 'slam') this.enter('slamWindup');
+    if (kind === 'charge') {
+      this.recharged = false;
+      this.windupTicks = BADGER.chargeWindupTicks;
+      this.enter('chargeWindup');
+    } else if (kind === 'slam') this.enter('slamWindup');
     else {
       this.strikes = 0;
       this.parries = 0;
@@ -284,14 +299,29 @@ export class Badger extends Enemy {
           this.face(px);
           sim.emit('bossWindup', b.x, b.y, { attack: 'charge' });
         }
-        if (this.stateTicks >= BADGER.chargeWindupTicks) {
+        if (this.stateTicks >= this.windupTicks) {
           this.serial++;
+          // Aim past her, not at the far wall: she has to lure it into one.
+          this.chargeStop = px + this.facing * BADGER.chargeOvershoot;
           this.enter('charge');
         }
         break;
       case 'charge':
         b.vx = this.facing * BADGER.chargeSpeed * mul;
+        if ((b.x - this.chargeStop) * this.facing >= 0) this.enter('skid');
         break;
+      case 'skid': {
+        const left = 1 - this.stateTicks / BADGER.skidTicks;
+        b.vx = this.facing * BADGER.chargeSpeed * mul * Math.max(0, left) ** 2;
+        if (this.stateTicks >= BADGER.skidTicks) {
+          if (this.phase >= 2 && !this.recharged) {
+            this.recharged = true;
+            this.windupTicks = BADGER.rechargeWindupTicks;
+            this.enter('chargeWindup');
+          } else this.enter('recover');
+        }
+        break;
+      }
       case 'wallStun':
         if (this.stateTicks >= BADGER.wallStunTicks) this.enter('recover');
         break;
@@ -360,14 +390,14 @@ export class Badger extends Enemy {
     return kind;
   }
 
-  /** The arena's edges are its walls: a charge ends there in a daze. */
+  /** The arena's edges are its walls: a charge (or its skid) that reaches one ends in a daze. */
   private keepInArena(sim: Sim): void {
     const b = this.body;
     const lo = this.arena.minX + b.halfW;
     const hi = this.arena.maxX - b.halfW;
     const hitWall = b.x <= lo || b.x >= hi || b.wall !== 0;
     b.x = Math.min(hi, Math.max(lo, b.x));
-    if (this.state === 'charge' && hitWall) {
+    if ((this.state === 'charge' || this.state === 'skid') && hitWall) {
       b.vx = 0;
       this.enter('wallStun');
       sim.emit('wallStun', b.x, b.y);

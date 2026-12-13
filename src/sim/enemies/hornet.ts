@@ -5,12 +5,12 @@ import type { Sim } from '../sim';
 import { STINGER } from '../throwables';
 import { Enemy } from './enemy';
 
-export type HornetState = 'hover' | 'windup' | 'ko';
+export type HornetState = 'hover' | 'windup' | 'tired' | 'ko';
 
 export const HORNET = {
   health: 3,
-  /** Height above the ground it holds, plus a sine bob. */
-  hoverHeight: 3.0,
+  /** Height above the ground it holds, plus a sine bob: inside a jump's reach. */
+  hoverHeight: 2.3,
   /** Never closer than this to the ground below it. */
   minClearance: 1.5,
   bob: 0.2,
@@ -24,11 +24,20 @@ export const HORNET = {
   fireEveryTicks: 264,
   windupTicks: 60,
   contactDamage: 1,
-  halfW: 0.3,
-  height: 0.5,
+  /** After a shot it sinks to just above the ground, winded, where a standing attack lands. */
+  tiredTicks: 180,
+  tiredHeight: 0.15,
+  tiredSpeed: 1,
+  tiredSink: 6,
+  /** A touch bigger than the drawn body, so a jumping slash or shuriken connects. */
+  halfW: 0.4,
+  height: 0.65,
 } as const;
 
-/** A hovering sniper: keeps its distance and fires a stinger that a parry can send back. */
+/**
+ * A hovering sniper: keeps its distance and fires a stinger that a parry can send back. Each shot
+ * winds it: it drops low and drifts for a moment, the opening to close in.
+ */
 export class Hornet extends Enemy {
   readonly kind = 'hornet' as const;
   state: HornetState = 'hover';
@@ -46,6 +55,7 @@ export class Hornet extends Enemy {
   }
 
   protected override strike(sim: Sim): Attack[] {
+    if (this.state === 'tired') return [];
     return [this.contact(sim, HORNET.contactDamage, Math.floor(sim.tick / 120), false)];
   }
 
@@ -68,19 +78,29 @@ export class Hornet extends Enemy {
     const side = b.x >= p.x ? 1 : -1;
     this.facing = side === 1 ? -1 : 1;
 
-    // Keep 5–7 units to the side of the player, holding at 6.
-    const dx = Math.abs(b.x - p.x);
-    const tx =
-      dx < HORNET.minRange || dx > HORNET.maxRange ? p.x + side * HORNET.idealRange : b.x;
+    const tired = this.state === 'tired';
     const ground = sim.world.groundHeightAt(b.x, b.y, 30) ?? this.home.y - HORNET.hoverHeight;
     const bob = Math.sin((sim.tick / HORNET.bobTicks) * Math.PI * 2) * HORNET.bob;
-    // Over a drop it holds height relative to the player, so it stays in her frame.
-    const ty = Math.max(ground + HORNET.minClearance, p.y + HORNET.hoverHeight) + bob;
-    const max = HORNET.speed * mul;
-    const wantVx = Math.max(-max, Math.min(max, (tx - b.x) * 2));
-    const wantVy = Math.max(-max, Math.min(max, (ty - b.y) * 3));
+    let tx = b.x;
+    let ty: number;
+    let maxX = HORNET.speed * mul;
+    let maxY = maxX;
+    if (tired) {
+      // Winded: no retreat, just a slow drift low over the ground.
+      ty = ground + HORNET.tiredHeight + bob * 0.5;
+      maxX = HORNET.tiredSpeed * mul;
+      maxY = HORNET.tiredSink;
+    } else {
+      // Keep 5–7 units to the side of the player, holding at 6.
+      const dx = Math.abs(b.x - p.x);
+      if (dx < HORNET.minRange || dx > HORNET.maxRange) tx = p.x + side * HORNET.idealRange;
+      // Over a drop it holds height relative to the player, so it stays in her frame.
+      ty = Math.max(ground + HORNET.minClearance, p.y + HORNET.hoverHeight) + bob;
+    }
+    const wantVx = Math.max(-maxX, Math.min(maxX, (tx - b.x) * 2));
+    const wantVy = Math.max(-maxY, Math.min(maxY, (ty - b.y) * (tired ? 6 : 3)));
     b.vx = approach(b.vx, wantVx, HORNET.accel * DT);
-    b.vy = approach(b.vy, wantVy, HORNET.accel * DT);
+    b.vy = approach(b.vy, wantVy, HORNET.accel * (tired ? 2 : 1) * DT);
     moveBody(b, sim.world, DT);
 
     if (this.state === 'hover') {
@@ -91,6 +111,8 @@ export class Hornet extends Enemy {
     } else if (this.state === 'windup' && this.stateTicks >= HORNET.windupTicks) {
       this.fire(sim);
       this.reload = 0;
+      this.enter('tired');
+    } else if (tired && this.stateTicks >= HORNET.tiredTicks) {
       this.enter('hover');
     }
   }

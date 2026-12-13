@@ -65,6 +65,43 @@ describe('Ui', () => {
     expect(ui.screen).toBe('playing');
   });
 
+  it('results buttons sit in a row: Left/Right move between them, Up/Down do not', () => {
+    const { ui, calls } = setup();
+    ui.showResults('test', 'Test', {
+      timeTicks: 6000,
+      parTicks: 6000,
+      acorns: 1,
+      acornsTotal: 2,
+      golden: 0,
+      goldenTotal: 1,
+      goldenFound: [false],
+      bestCombo: 3,
+      deaths: 0,
+      rank: 'B',
+    });
+    // Replay Level, Title: Down stays put, Right reaches Title.
+    key('keydown', 'ArrowDown');
+    key('keydown', 'ArrowRight');
+    key('keydown', 'Enter');
+    expect(calls).toContain('quit');
+    ui.showResults('test', 'Test', {
+      timeTicks: 6000,
+      parTicks: 6000,
+      acorns: 1,
+      acornsTotal: 2,
+      golden: 0,
+      goldenTotal: 1,
+      goldenFound: [false],
+      bestCombo: 3,
+      deaths: 0,
+      rank: 'B',
+    });
+    key('keydown', 'ArrowRight');
+    key('keydown', 'ArrowLeft');
+    key('keydown', 'Enter');
+    expect(calls).toContain('replay');
+  });
+
   it('pause rebaselines input', () => {
     const { ui, input } = setup();
     ui.play();

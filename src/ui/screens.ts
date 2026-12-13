@@ -16,6 +16,8 @@ export interface Menu {
   items: MenuItem[];
   /** Esc or B. Absent: nothing to go back to. */
   back?: () => void;
+  /** Laid out in a row: Left/Right move between items, Up/Down do nothing. */
+  horizontal?: boolean;
 }
 
 export function el<K extends keyof HTMLElementTagNameMap>(
@@ -205,5 +207,5 @@ export function buildResults(
   grid.append(menuList(items));
   panel.append(el('h2', 'nn-outline', `${levelName} cleared!`), grid);
   root.append(panel);
-  return { el: root, items };
+  return { el: root, items, horizontal: true };
 }

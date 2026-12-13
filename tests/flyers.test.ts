@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Crow } from '../src/sim/enemies/crow';
-import { Hornet } from '../src/sim/enemies/hornet';
+import { Hornet, HORNET } from '../src/sim/enemies/hornet';
 import type { Action } from '../src/sim/input';
 import type { LevelDef } from '../src/sim/level';
 import { Sim } from '../src/sim/sim';
@@ -35,9 +35,25 @@ describe('Hornet', () => {
       expect(dx).toBeGreaterThanOrEqual(5);
       expect(dx).toBeLessThanOrEqual(7);
       const lift = h.body.y - 0;
-      expect(lift).toBeGreaterThan(2.6);
-      expect(lift).toBeLessThan(4.4);
+      // Within reach of a jump: her apex is 2.4.
+      expect(lift).toBeGreaterThan(1.9);
+      expect(lift).toBeLessThan(2.8);
     }
+  });
+
+  it('a shot winds it: it drops low where a standing attack reaches, then climbs back', () => {
+    const { sim, pad } = setup([{ kind: 'hornet', x: 6, y: 3.5 }]);
+    const h = hornetOf(sim);
+    pad.run(330);
+    expect(h.state).toBe('tired');
+    pad.run(90);
+    // Low enough for a standing shuriken (thrown 0.33 up) to connect.
+    expect(h.body.y).toBeLessThan(0.33);
+    expect(h.body.y + h.body.height).toBeGreaterThan(0.33);
+    pad.run(HORNET.tiredTicks);
+    expect(h.state).toBe('hover');
+    pad.run(120);
+    expect(h.body.y).toBeGreaterThan(1.9);
   });
 
   it('winds up, then fires a stinger at the player', () => {

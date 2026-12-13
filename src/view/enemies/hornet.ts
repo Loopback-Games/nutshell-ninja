@@ -47,6 +47,8 @@ export class HornetView {
   private yaw = 0;
   private flashFrames = 0;
   private koScale = 1;
+  private droop = 0;
+  private wingPhase = 0;
 
   constructor(outlines = true) {
     const yellow = new MeshStandardMaterial({ color: YELLOW, roughness: 0.45 });
@@ -177,14 +179,21 @@ export class HornetView {
 
     const dazed = h.stunned > 0 || h.confused > 0;
     // Lean into horizontal motion; curl the abdomen forward while aiming.
-    this.pivot.rotation.z = ease(this.pivot.rotation.z, -h.body.vx * h.facing * 0.06, 8, dt);
+    const tilt = -h.body.vx * h.facing * 0.06 - 0.3 * this.droop;
+    this.pivot.rotation.z = ease(this.pivot.rotation.z, tilt, 8, dt);
     const curl = h.state === 'windup' ? 0.35 + 0.9 * h.charge : 0.35;
     this.abdomen.rotation.z = ease(this.abdomen.rotation.z, curl, 10, dt);
     this.abdomen.rotation.x = Math.sin(this.time * 9) * 0.06;
-    this.pivot.rotation.x = dazed ? Math.sin(this.time * 6) * 0.35 : 0;
+    // Winded after a shot: nose drooping, a tired sway, the wings laboring.
+    const tired = h.state === 'tired';
+    this.droop = ease(this.droop, tired ? 1 : 0, 6, dt);
+    this.pivot.rotation.x = dazed
+      ? Math.sin(this.time * 6) * 0.35
+      : Math.sin(this.time * 3.2) * 0.12 * this.droop;
 
     // Wings beat fast enough to blur: alternate between two sweeps and flicker the alpha.
-    const beat = Math.sin(this.time * 95);
+    this.wingPhase += dt * (95 - 55 * this.droop);
+    const beat = Math.sin(this.wingPhase);
     for (const w of this.wings) {
       const side = Number(w.userData.side);
       w.rotation.x = side * (0.25 + beat * 0.55);
