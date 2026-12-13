@@ -15,6 +15,10 @@ const AIM = 1.4;
 /** Two-focus framing (a boss fight): the camera pulls back up to this distance. */
 const MAX_DISTANCE = 26;
 const PAIR_MARGIN = 1.5;
+/** Roughly half a character's height: the middle of a body standing at y. */
+const BODY_MID = 0.8;
+/** Vertical room around the pair: heads above, the boss bar below. */
+const PAIR_MARGIN_Y = 2.5;
 /** A per-frame target move larger than this is a teleport, not motion. */
 const TELEPORT = 2;
 /** The player stays inside this fraction of the half-frame, whatever the springs do. */
@@ -75,9 +79,13 @@ export class SideCamera {
     let td = DISTANCE;
     if (also) {
       tx = (target.x + also.x) / 2;
+      // Center the two bodies, not their feet: the camera aims AIM above its focus.
+      ty = (this.focusY + also.y) / 2 + BODY_MID - AIM;
       const halfW = Math.abs(target.x - also.x) / 2 + PAIR_MARGIN;
-      const perUnit = Math.tan(MathUtils.degToRad(this.cam.fov / 2)) * this.cam.aspect;
-      td = MathUtils.clamp(halfW / perUnit, DISTANCE, MAX_DISTANCE);
+      const halfH = Math.abs(this.focusY - also.y) / 2 + PAIR_MARGIN_Y;
+      const tanY = Math.tan(MathUtils.degToRad(this.cam.fov / 2));
+      const perUnit = tanY * this.cam.aspect;
+      td = MathUtils.clamp(Math.max(halfW / perUnit, halfH / tanY), DISTANCE, MAX_DISTANCE);
       // Too far apart to fit: keep the player in frame and let the boss run off the edge.
       const reach = td * perUnit - PAIR_MARGIN;
       if (Math.abs(tx - target.x) > reach) tx = target.x + Math.sign(also.x - target.x) * reach;

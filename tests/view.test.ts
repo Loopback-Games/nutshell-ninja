@@ -107,6 +107,16 @@ describe('SideCamera', () => {
     }
   });
 
+  it('keeps a grounded boss above the boss bar while the player is high in the air', () => {
+    const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
+    const side = new SideCamera(cam);
+    side.lock({ minX: 376, maxX: 406, minY: -3.4, maxY: 20 });
+    for (let i = 0; i < 600; i++) side.follow({ x: 384, y: 6 }, 1, 0, 1 / 60, { x: 390, y: 0 });
+    // The boss bar covers the bottom tenth of the screen.
+    expect(ndc(cam, 390, 0).y).toBeGreaterThan(-0.75);
+    expect(ndc(cam, 384, 7).y).toBeLessThan(0.9);
+  });
+
   it('frames the player alone at the usual distance', () => {
     const cam = new PerspectiveCamera(30, 16 / 9, 0.1, 500);
     const side = new SideCamera(cam);
