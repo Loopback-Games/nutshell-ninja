@@ -1,7 +1,33 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { InputSampler } from '../src/input/sampler';
 import { ACTION_BIT } from '../src/sim/input';
+import type { RunResults } from '../src/sim/results';
 import { Ui, type UiHooks } from '../src/ui/ui';
+
+const RESULTS: RunResults = {
+  timeTicks: 6000,
+  parTicks: 6000,
+  berries: 1,
+  berriesTotal: 2,
+  scrolls: 0,
+  scrollsTotal: 1,
+  scrollsFound: [false],
+  acorns: 1,
+  acornsTotal: 2,
+  bestCombo: 3,
+  deaths: 0,
+  rank: 'B',
+  stats: {
+    thrown: { shuriken: 4, chestnut: 1, pinecone: 0, puffball: 0 },
+    hits: { shuriken: 2, chestnut: 1, pinecone: 0 },
+    melee: { katana: 12, nunchaku: 0 },
+    parries: 1,
+    restarts: 0,
+    defeated: 5,
+    enemiesTotal: 9,
+    hasNunchaku: false,
+  },
+};
 
 function key(type: 'keydown' | 'keyup', code: string, k = code): void {
   window.dispatchEvent(new KeyboardEvent(type, { code, key: k, bubbles: true }));
@@ -67,35 +93,13 @@ describe('Ui', () => {
 
   it('results buttons sit in a row: Left/Right move between them, Up/Down do not', () => {
     const { ui, calls } = setup();
-    ui.showResults('test', 'Test', {
-      timeTicks: 6000,
-      parTicks: 6000,
-      berries: 1,
-      berriesTotal: 2,
-      scrolls: 0,
-      scrollsTotal: 1,
-      scrollsFound: [false],
-      bestCombo: 3,
-      deaths: 0,
-      rank: 'B',
-    });
+    ui.showResults('test', 'Test', RESULTS);
     // Replay Level, Title: Down stays put, Right reaches Title.
     key('keydown', 'ArrowDown');
     key('keydown', 'ArrowRight');
     key('keydown', 'Enter');
     expect(calls).toContain('quit');
-    ui.showResults('test', 'Test', {
-      timeTicks: 6000,
-      parTicks: 6000,
-      berries: 1,
-      berriesTotal: 2,
-      scrolls: 0,
-      scrollsTotal: 1,
-      scrollsFound: [false],
-      bestCombo: 3,
-      deaths: 0,
-      rank: 'B',
-    });
+    ui.showResults('test', 'Test', RESULTS);
     key('keydown', 'ArrowRight');
     key('keydown', 'ArrowLeft');
     key('keydown', 'Enter');

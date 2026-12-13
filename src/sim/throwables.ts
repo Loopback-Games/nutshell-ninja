@@ -5,6 +5,7 @@ import type { Vec2 } from './level';
 import { DT } from './loop';
 import type { Rng } from './rng';
 import type { Sim } from './sim';
+import type { ThrowKind } from './stats';
 import { TUNING } from './tuning';
 
 export type BombKind = 'chestnut' | 'pinecone' | 'puffball';
@@ -259,6 +260,9 @@ export class Projectile {
   age = 0;
   removed = false;
   damage: number;
+  /** The run-stats throw this came from (a pinecone's bomblets share it); -1 if not Hazel's. */
+  throwId = -1;
+  throwKind: ThrowKind | null = null;
 
   constructor(
     readonly id: number,
@@ -398,7 +402,7 @@ export class Projectile {
     const c = center(this.body);
     for (const deg of [-30, 0, 30]) {
       const a = (deg * Math.PI) / 180;
-      sim.addProjectile(
+      const bomblet = sim.addProjectile(
         'bomblet',
         'player',
         sim.player.id,
@@ -407,6 +411,8 @@ export class Projectile {
         Math.sin(a) * BOMBLET.speed,
         Math.cos(a) * BOMBLET.speed,
       );
+      bomblet.throwId = this.throwId;
+      bomblet.throwKind = this.throwKind;
     }
     sim.emit('split', c.x, c.y);
   }

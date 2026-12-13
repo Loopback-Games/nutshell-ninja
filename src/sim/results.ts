@@ -1,4 +1,6 @@
 import type { Sim } from './sim';
+import type { Weapon } from './moves';
+import type { HitKind, ThrowKind } from './stats';
 import { rankIndex, type StyleRank } from './style';
 import { SIM_HZ } from './loop';
 
@@ -50,9 +52,23 @@ export interface RunResults {
   scrollsTotal: number;
   /** One flag per scroll in level order: found or not. */
   scrollsFound: boolean[];
+  /** Healing acorns picked up from the level, of how many it has. */
+  acorns: number;
+  acornsTotal: number;
   bestCombo: number;
   deaths: number;
   rank: Rank;
+  stats: {
+    thrown: Record<ThrowKind, number>;
+    hits: Record<HitKind, number>;
+    melee: Record<Weapon, number>;
+    parries: number;
+    restarts: number;
+    /** Level enemies defeated, the boss included. */
+    defeated: number;
+    enemiesTotal: number;
+    hasNunchaku: boolean;
+  };
 }
 
 /** What the results screen shows, read from a finished (or running) sim. */
@@ -61,6 +77,9 @@ export function runResults(sim: Sim): RunResults {
   const parTicks = sim.level.parTicks ?? DEFAULT_PAR_TICKS;
   const berries = sim.pickups.filter((p) => p.kind === 'berry');
   const scrolls = sim.pickups.filter((p) => p.kind === 'scroll');
+  const acorns = sim.pickups.filter((p) => p.kind === 'acorn');
+  const st = sim.stats;
+  const hasBoss = sim.level.triggers.some((t) => t.kind === 'bossStart');
   const deaths = sim.deaths;
   const found = scrolls.filter((p) => p.collected).length;
   return {
@@ -71,6 +90,8 @@ export function runResults(sim: Sim): RunResults {
     scrolls: found,
     scrollsTotal: scrolls.length,
     scrollsFound: scrolls.map((p) => p.collected),
+    acorns: acorns.filter((p) => p.collected).length,
+    acornsTotal: acorns.length,
     bestCombo: sim.style.bestCombo,
     deaths,
     rank: levelRank({
@@ -80,5 +101,15 @@ export function runResults(sim: Sim): RunResults {
       bestStyle: sim.style.bestRank,
       scrolls: found,
     }),
+    stats: {
+      thrown: { ...st.thrown },
+      hits: { ...st.hits },
+      melee: { ...st.melee },
+      parries: st.parries,
+      restarts: st.restarts,
+      defeated: st.defeated.size + (st.bossDefeated ? 1 : 0),
+      enemiesTotal: sim.level.enemies.length + (hasBoss ? 1 : 0),
+      hasNunchaku: sim.player.hasNunchaku,
+    },
   };
 }

@@ -189,4 +189,45 @@ describe('run results', () => {
     });
     expect(r.rank).toMatch(/^[DCBAS]$/);
   });
+
+  it('results carry the stats', () => {
+    const level = {
+      ...arena([
+        { kind: 'beetle' as const, x: 20, y: 0 },
+        { kind: 'beetle' as const, x: 25, y: 0 },
+      ]),
+      pickups: [
+        { kind: 'acorn' as const, x: 0.3, y: 0.3 },
+        { kind: 'acorn' as const, x: 30, y: 0.3 },
+      ],
+      triggers: [
+        {
+          id: 'boss',
+          kind: 'bossStart' as const,
+          box: { minX: 35, maxX: 36, minY: 0, maxY: 3 },
+          value: 'badger',
+        },
+      ],
+    };
+    const sim = new Sim(level, 'normal', 1);
+    const pad = new Pad(sim);
+    pad.step();
+    pad.step(['shuriken']);
+    pad.run(10);
+    const first = sim.actors[0];
+    if (!first) throw new Error('no beetle');
+    first.health = 0;
+    pad.run(5);
+    const r = runResults(sim);
+    expect(r.acorns).toBe(1);
+    expect(r.acornsTotal).toBe(2);
+    expect(r.stats.thrown.shuriken).toBe(1);
+    expect(r.stats).toMatchObject({
+      parries: 0,
+      restarts: 0,
+      defeated: 1,
+      enemiesTotal: 3,
+      hasNunchaku: false,
+    });
+  });
 });

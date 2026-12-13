@@ -8,6 +8,7 @@ import type { InputFrame } from './input';
 import { solid, type LevelDef } from './level';
 import { Player } from './player';
 import { Rng } from './rng';
+import { RunStats } from './stats';
 import { StyleMeter } from './style';
 import { collectPickups, touchCheckpoints, type Checkpoint, type PickupState } from './pickups';
 import {
@@ -55,6 +56,8 @@ export class Sim {
   readonly player: Player;
   readonly params: DifficultyParams;
   readonly style = new StyleMeter();
+  /** Tallies for the results screen; not part of the replay hash. */
+  readonly stats = new RunStats();
   readonly actors: Actor[] = [];
   readonly projectiles: Projectile[] = [];
   readonly clouds: Cloud[] = [];
@@ -269,6 +272,7 @@ export class Sim {
 
   private defeatBoss(): void {
     this.bossDefeated = true;
+    this.stats.bossDefeated = true;
     this.finishTick = this.tick;
     for (const w of this.arenaWalls) this.world.remove(w);
     this.arenaWalls = [];
@@ -280,6 +284,7 @@ export class Sim {
   /** The pause menu's Restart from Checkpoint: a full reset that is not counted as a death. */
   restartFromCheckpoint(): void {
     if (this.respawning > 0) return;
+    this.stats.restarts++;
     this.startRespawn(true);
   }
 
@@ -347,6 +352,10 @@ export class Sim {
   }
 
   emit(type: string, x: number, y: number, data?: SimEvent['data']): void {
+    if (type === 'enemyKo' && typeof data?.id === 'number') {
+      const idx = this.spawnIndex.get(data.id);
+      if (idx !== undefined) this.stats.recordDefeat(idx);
+    }
     this.events.push(data ? { type, x, y, data } : { type, x, y });
   }
 
@@ -378,7 +387,9 @@ export class Sim {
     for (const cue of p.cues) this.emit(cue, p.body.x, p.body.y);
     p.cues.length = 0;
     for (const t of p.throws) {
-      this.addProjectile(t.kind, 'player', p.id, t.x, t.y, t.vx, t.vy);
+      const pr = this.addProjectile(t.kind, 'player', p.id, t.x, t.y, t.vx, t.vy);
+      pr.throwKind = t.kind;
+      pr.throwId = this.stats.recordThrow(t.kind);
       this.emit('throw', t.x, t.y, { kind: t.kind });
     }
     p.throws.length = 0;
@@ -406,6 +417,12 @@ export class Sim {
   /** Applies a landed hit to an actor: damage, knockback, hitstop, style and the event. */
   landHit(target: Actor, atk: Attack, damage: number, moveName: string): void {
     const dealt = target.onHit?.(atk, damage) ?? damage;
+    if (atk.hitId >= PROJECTILE_HIT_BASE) {
+      const pr = this.projectileFor(atk);
+      if (pr && pr.throwId >= 0) this.stats.recordThrowHit(pr.throwId);
+    } else {
+      this.stats.recordMelee(this.player.weapon);
+    }
     target.health -= dealt;
     applyKnockback(target, atk);
     this.hitstop = Math.max(this.hitstop, atk.hitstopTicks);
@@ -497,6 +514,7 @@ export class Sim {
           );
         }
         this.slowmoTicks = PARRY_SLOWMO_TICKS;
+        this.stats.parries++;
         this.emit('parry', x, y, { attacker: h.attackerId });
         continue;
       }
