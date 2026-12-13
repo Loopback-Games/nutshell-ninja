@@ -48,6 +48,11 @@ export function simHash(sim: Sim): string {
     for (const n of [pr.body.x, pr.body.y]) h = mix(h, Math.round(n * 1000));
   }
   for (const c of sim.clouds) h = mix(h, c.ticks);
+  h = mix(h, sim.score);
+  h = mix(h, sim.respawning);
+  h = mix(h, sim.suppressed);
+  h = mixString(h, p.weapon + sim.checkpoint.id);
+  for (const pk of sim.pickups) h = mix(h, pk.collected ? 1 : 0);
   for (const d of sim.drops) h = mix(h, Math.round(d.body.x * 1000));
   return h.toString(16).padStart(8, '0');
 }

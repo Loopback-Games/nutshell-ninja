@@ -11,6 +11,8 @@ import { CharacterView } from './view/character';
 import { Backdrops } from './view/backdrops';
 import { EnemyViews } from './view/enemies';
 import { ThrowablesView } from './view/throwables';
+import { PickupsView } from './view/pickups';
+import { RESPAWN_FADE_TICKS } from './sim/sim';
 import { buildDressing } from './view/kit/dressing';
 import { buildGround } from './view/kit/ground';
 import { setKitTextures } from './view/kit/shared';
@@ -107,6 +109,12 @@ async function boot(): Promise<void> {
   const enemies = new EnemyViews(scene, quality.outlines);
   const fx = new Fx(scene, quality.particleMul);
   const throwables = new ThrowablesView(scene);
+  const pickups = new PickupsView(scene, sim);
+  const fade = document.createElement('div');
+  fade.className = 'fade';
+  fade.setAttribute('aria-hidden', 'true');
+  document.body.append(fade);
+  let fadeIn = 0;
   enemies.afterStep(sim);
   throwables.afterStep(sim);
 
@@ -126,6 +134,11 @@ async function boot(): Promise<void> {
         if (e.type === 'jump' || e.type === 'doubleJump') hazel.squash(1.1);
         if (e.type === 'hit' && typeof e.data?.target === 'number')
           enemies.flash(e.data.target);
+        if (e.type === 'respawn') {
+          // The sim already ignores buttons held through the fade; keep the sampler in step.
+          input.rebaseline();
+          fadeIn = 1;
+        }
         fx.spawn(e);
       }
     },
@@ -147,6 +160,10 @@ async function boot(): Promise<void> {
         sim.hitstop > 0 ? 0 : sim.slowmoTicks > 0 ? frameDt / 2 : frameDt,
       );
       throwables.render(sim, alpha, frameDt);
+      pickups.render(sim, frameDt);
+      fadeIn = Math.max(0, fadeIn - frameDt * 3);
+      const out = sim.respawning > 0 ? 1 - sim.respawning / RESPAWN_FADE_TICKS : 0;
+      fade.style.opacity = String(Math.max(out, fadeIn));
       lights.follow(camera.position.x, y);
     },
   );

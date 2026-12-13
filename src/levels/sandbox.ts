@@ -25,8 +25,15 @@ export const sandbox: LevelDef = {
   bounds: { minX: -10, maxX: 62, minY: -10, maxY: 20 },
   spawn: { x: 0, y: 0 },
   colliders,
-  checkpoints: [],
-  pickups: [],
+  checkpoints: [{ id: 'cp1', x: 4, y: 0 }],
+  pickups: [
+    { kind: 'acorn', x: 1.5, y: 0.5 },
+    { kind: 'acorn', x: 2.2, y: 0.5 },
+    { kind: 'goldenAcorn', x: 10, y: 2.7 },
+    { kind: 'berry', x: 15.5, y: 3 },
+    { kind: 'nunchaku', x: 6.5, y: 0.6 },
+    { kind: 'bombPinecone', x: 3, y: 0.4 },
+  ],
   enemies: [
     { kind: 'beetle', x: 5, y: 0 },
     { kind: 'beetle', x: 39, y: T30 },

@@ -7,11 +7,13 @@ import type { LevelDef } from './level';
 import { Player } from './player';
 import { Rng } from './rng';
 import { StyleMeter } from './style';
+import { collectPickups, touchCheckpoints, type Checkpoint, type PickupState } from './pickups';
 import {
   AMMO_KINDS,
   AmmoDrop,
   CONFUSE_LINGER_TICKS,
   DROP_CHANCE,
+  INVENTORY_START,
   PROJECTILE_HIT_BASE,
   Projectile,
   REFLECTED_STINGER,
@@ -33,6 +35,14 @@ const BLOCK_HITSTOP_TICKS = 4;
 const SHIELD_HITSTOP_TICKS = 3;
 /** A shell bounces the attacker back by this, away from the shell. */
 const SHELL_RECOIL = { x: 4, y: 3 };
+/** Water: health lost, then a fade of this long before she is back at the checkpoint. */
+export const WATER_DAMAGE = 2;
+export const RESPAWN_FADE_TICKS = 60;
+/** A knocked-out player lies this long before the respawn fade starts. */
+export const KO_LIE_TICKS = 90;
+export const THORN_DAMAGE = 1;
+export const THORN_KNOCKBACK = { x: 0, y: 8 };
+export const THORN_GRACE_TICKS = 60;
 
 /**
  * The whole game state, advanced one fixed tick at a time from input frames. Nothing here reads
@@ -48,6 +58,20 @@ export class Sim {
   readonly projectiles: Projectile[] = [];
   readonly clouds: Cloud[] = [];
   readonly drops: AmmoDrop[] = [];
+  readonly pickups: PickupState[];
+  /** Score from acorns. */
+  score = 0;
+  /** Level pickup indexes of the golden acorns found, ascending. */
+  readonly goldenAcorns: number[] = [];
+  /** Where the next respawn puts her: the level spawn until a checkpoint is lit. */
+  checkpoint: Checkpoint;
+  /** Fade ticks left before she reappears at the checkpoint; the world holds still meanwhile. */
+  respawning = 0;
+  /**
+   * Buttons held when she respawned. They don't count as presses until released, so a button
+   * held through the fade can't fire on arrival.
+   */
+  suppressed = 0;
   rng: Rng;
   /** Ticks left in which nothing moves (impact freeze). */
   hitstop = 0;
@@ -58,6 +82,11 @@ export class Sim {
   /** Presses that arrived during frozen ticks, delivered on the next live tick. */
   private pendingPressed = 0;
   private nextId = 1;
+  private respawnFull = false;
+  private koTicks = 0;
+  private thornGrace = 0;
+  /** Which level enemy entry each live actor came from, for section resets. */
+  private readonly spawnIndex = new Map<number, number>();
 
   constructor(
     readonly level: LevelDef,
@@ -68,9 +97,17 @@ export class Sim {
     this.world = new CollisionWorld(level.colliders);
     this.player = new Player(level.spawn.x, level.spawn.y, this.params.playerHealth);
     this.rng = new Rng(seed);
-    for (const e of level.enemies) {
-      this.addActor(spawnEnemy(e.kind, this.nextId, e.x, e.y, e.perch));
-    }
+    this.checkpoint = { id: 'spawn', x: level.spawn.x, y: level.spawn.y };
+    this.pickups = level.pickups.map((p, index) => ({ ...p, index, collected: false }));
+    level.enemies.forEach((_, i) => this.spawnEntry(i));
+  }
+
+  private spawnEntry(i: number): void {
+    const e = this.level.enemies[i];
+    if (!e) return;
+    const a = spawnEnemy(e.kind, this.nextId, e.x, e.y, e.perch);
+    this.spawnIndex.set(a.id, i);
+    this.addActor(a);
   }
 
   addActor(a: Actor): void {
@@ -105,19 +142,32 @@ export class Sim {
       this.tick++;
       return;
     }
-    const frame: InputFrame = { ...input, pressed: input.pressed | this.pendingPressed };
+    if (this.respawning > 0) {
+      this.respawning--;
+      if (this.respawning > 0) {
+        this.tick++;
+        return;
+      }
+      this.respawn();
+      this.suppressed = input.held;
+    }
+    const pressed = (input.pressed | this.pendingPressed) & ~this.suppressed;
+    this.suppressed &= input.held;
+    const frame: InputFrame = { ...input, pressed };
     this.pendingPressed = 0;
     const slow = this.slowmoTicks > 0;
     if (slow) this.slowmoTicks--;
     const actorsRun = !slow || this.tick % 2 === 0;
 
     this.stepPlayer(frame);
+    this.stepWorld();
     this.stepClouds();
     if (actorsRun) for (const a of this.actors) a.update(this);
     for (let i = this.actors.length - 1; i >= 0; i--) {
       const a = this.actors[i];
       if (!a?.removed) continue;
       this.actors.splice(i, 1);
+      this.spawnIndex.delete(a.id);
       if (this.rng.next() < DROP_CHANCE) {
         const kind = AMMO_KINDS[this.rng.int(0, AMMO_KINDS.length)] ?? 'shurikens';
         this.spawnDrop(kind, a.body.x, a.body.y + 0.2);
@@ -131,6 +181,82 @@ export class Sim {
     prune(this.drops);
     this.style.update();
     this.tick++;
+  }
+
+  /** Pickups, checkpoints, hazards and the KO countdown: what the player touches. */
+  private stepWorld(): void {
+    const p = this.player;
+    if (this.thornGrace > 0) this.thornGrace--;
+    if (p.state === 'ko') {
+      if (++this.koTicks >= KO_LIE_TICKS) this.startRespawn(true);
+      return;
+    }
+    collectPickups(this);
+    touchCheckpoints(this);
+    const { x, y } = p.body;
+    if (p.body.hazard === 'water') {
+      p.health = Math.max(0, p.health - WATER_DAMAGE);
+      this.style.onHurt();
+      this.emit('splash', x, y, { damage: WATER_DAMAGE });
+      this.startRespawn(p.health <= 0);
+    } else if (p.body.hazard === 'thorns' && this.thornGrace === 0 && !p.invulnerable) {
+      this.thornGrace = THORN_GRACE_TICKS;
+      this.style.onHurt();
+      const result = p.takeHit(THORN_DAMAGE, THORN_KNOCKBACK);
+      this.emit('thorns', x, y, { damage: THORN_DAMAGE });
+      if (result === 'ko') this.emit('playerKo', x, y);
+    }
+  }
+
+  private startRespawn(full: boolean): void {
+    this.respawning = RESPAWN_FADE_TICKS;
+    this.respawnFull = full;
+    this.koTicks = 0;
+    this.emit('fade', this.player.body.x, this.player.body.y);
+  }
+
+  /**
+   * Back at the active checkpoint. After a KO: full health, ammo topped up to the starting
+   * kit and the checkpoint's section's enemies reset. Collected pickups stay collected.
+   */
+  private respawn(): void {
+    const p = this.player;
+    const cp = this.checkpoint;
+    p.respawn(cp.x, cp.y, this.respawnFull ? p.maxHealth : p.health);
+    if (this.respawnFull) {
+      const inv = p.inventory;
+      inv.shurikens = Math.max(inv.shurikens, INVENTORY_START.shurikens);
+      for (const k of ['acorn', 'pinecone', 'puffball'] as const) {
+        inv.bombs[k] = Math.max(inv.bombs[k], INVENTORY_START.bombs[k]);
+      }
+      this.resetSection(cp.x);
+    }
+    this.projectiles.length = 0;
+    this.clouds.length = 0;
+    this.hitstop = 0;
+    this.slowmoTicks = 0;
+    this.landed.clear();
+    this.emit('respawn', cp.x, cp.y, { checkpoint: cp.id });
+  }
+
+  private resetSection(x: number): void {
+    const section = this.level.sections.find((s) => x >= s.fromX && x < s.toX);
+    if (!section) return;
+    const inSection = (i: number) => {
+      const e = this.level.enemies[i];
+      return e !== undefined && e.x >= section.fromX && e.x < section.toX;
+    };
+    for (let i = this.actors.length - 1; i >= 0; i--) {
+      const a = this.actors[i];
+      const idx = a ? this.spawnIndex.get(a.id) : undefined;
+      if (a && idx !== undefined && inSection(idx)) {
+        this.actors.splice(i, 1);
+        this.spawnIndex.delete(a.id);
+      }
+    }
+    this.level.enemies.forEach((_, i) => {
+      if (inSection(i)) this.spawnEntry(i);
+    });
   }
 
   emit(type: string, x: number, y: number, data?: SimEvent['data']): void {

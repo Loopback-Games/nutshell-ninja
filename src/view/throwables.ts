@@ -74,7 +74,7 @@ function glowTexture(): Texture {
 }
 
 /** Builds the meshes for every throwable; shared between flying objects and drops. */
-class Models {
+export class Models {
   readonly cap = toon('#6b4426', 0.85);
   readonly nut = toon('#c98a4a', 0.45);
   readonly cone = toon('#7a4a28', 0.8);

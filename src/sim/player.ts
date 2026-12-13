@@ -48,6 +48,8 @@ const DASH_SPEED = 9;
 /** How long the throw pose shows after a throw. */
 const THROW_ANIM_TICKS = 20;
 const SHURIKEN_HEIGHT = 0.33;
+/** No swapping back for this long after a weapon swap. */
+const SWAP_LOCK_TICKS = 20;
 
 /** What the player needs from the sim each tick. */
 export interface PlayerContext {
@@ -66,6 +68,10 @@ export class Player {
 
   readonly id = 0;
   health: number;
+  readonly maxHealth: number;
+  /** The nunchaku has been found; `swap` toggles weapons. */
+  hasNunchaku = false;
+  private swapLock = 0;
   juggle = 0;
   hitstun = 0;
   weapon: Weapon = 'katana';
@@ -101,6 +107,7 @@ export class Player {
 
   constructor(x: number, y: number, health = 12) {
     this.health = health;
+    this.maxHealth = health;
     this.body = {
       x,
       y,
@@ -145,10 +152,58 @@ export class Player {
       return;
     }
 
+    this.tickSwap(input);
     this.tickThrows(input);
     if (this.move) this.tickMove(input, world, ctx);
     else this.neutral(input, world, ctx);
     this.applyMercy();
+  }
+
+  /** Puts her back on her feet at (x, y): every timer, move and state cleared. */
+  respawn(x: number, y: number, health: number): void {
+    const b = this.body;
+    b.x = x;
+    b.y = y;
+    b.vx = 0;
+    b.vy = 0;
+    b.height = T.height;
+    b.grounded = false;
+    b.wall = 0;
+    b.onOneWay = false;
+    b.hazard = null;
+    this.health = health;
+    this.state = 'idle';
+    this.stateTicks = 0;
+    this.move = null;
+    this.moveTick = 0;
+    this.hitstun = 0;
+    this.juggle = 0;
+    this.invulnerable = false;
+    this.mercy = 0;
+    this.airJumpsLeft = 0;
+    this.bombCharge = -1;
+    this.throwAnim = 0;
+    this.sinceJumpPress = NEVER;
+    this.coyote = NEVER;
+    this.sinceJump = NEVER;
+    this.jumpCutAvailable = false;
+    this.wallLock = 0;
+    this.dodgeCooldown = 0;
+    this.dropTicks = 0;
+    this.lightAge = NEVER;
+    this.heavyAge = NEVER;
+    this.throws.length = 0;
+  }
+
+  private tickSwap(input: InputFrame): void {
+    if (this.swapLock > 0) {
+      this.swapLock--;
+      return;
+    }
+    if (!has(input.pressed, 'swap') || !this.hasNunchaku || this.move) return;
+    this.weapon = this.weapon === 'katana' ? 'nunchaku' : 'katana';
+    this.swapLock = SWAP_LOCK_TICKS;
+    this.cues.push('swap');
   }
 
   /** Where a bomb leaves her paw: the start of the aiming arc. */
