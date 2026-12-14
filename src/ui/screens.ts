@@ -162,7 +162,8 @@ export function buildTitle(
     action('Settings', hooks.settings),
   ];
   col.append(logo, menuList(items), note);
-  root.append(col);
+  const version = el('p', 'nn-version nn-outline', `v${__APP_VERSION__}`);
+  root.append(col, version);
   return { el: root, items };
 }
 

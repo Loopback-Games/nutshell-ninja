@@ -420,6 +420,16 @@
   pointer-events: auto;
 }
 
+.nn-version {
+  position: absolute;
+  inset-block-end: 14px;
+  inset-inline-end: 20px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
 .nn-note {
   margin: 4px 0 0;
   font-size: 17px;

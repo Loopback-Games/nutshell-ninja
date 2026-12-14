@@ -27,8 +27,12 @@ function devReplays(): Plugin {
 // and CI sets it deliberately, so a build is the same wherever it runs.
 const base = process.env.BASE_PATH || '/';
 
+// The title screen shows the version; package.json is the one place it is set.
+const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+
 export default defineConfig({
   base,
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [devReplays()],
   build: {
     target: 'es2022',
