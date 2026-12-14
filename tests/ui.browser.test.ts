@@ -112,6 +112,15 @@ describe('Ui', () => {
     expect(started).toEqual(['lantern-lane', 'whispering-oaks']);
   });
 
+  it('the title shows the game version from package.json', async () => {
+    const { root, ui } = setup();
+    ui.showTitle();
+    const { version } = (await import('../package.json')).default;
+    const tag = root.querySelector('[data-screen="title"] .nn-version');
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(tag?.textContent).toBe(`v${version}`);
+  });
+
   it('title buttons keep their size whichever level and difficulty are picked', () => {
     const { root, ui } = setup();
     ui.showTitle();
