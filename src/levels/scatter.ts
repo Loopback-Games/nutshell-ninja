@@ -173,7 +173,17 @@ export function scatterMood(
       every(3, 6, (x) => put('bigMushroom', x, rng.range(-4.5, -3), rng.range(1, 1.6)));
       break;
     case 'canopy':
-      every(1, 2, (x) => put('fern', x, rng.range(-3, -1.2), rng.range(1.1, 1.5)));
+      every(1, 2, (x) => {
+        // Long fronds can poke through the back of a hollow into the slide lane.
+        const behindTrunk = colliders.some(
+          (c) =>
+            c.kind === 'solid' &&
+            x >= c.box.minX &&
+            x <= c.box.maxX &&
+            isOverhang(colliders, c, x),
+        );
+        put('fern', x, rng.range(-3, behindTrunk ? -2 : -1.2), rng.range(1.1, 1.5));
+      });
       // A great oak behind each high branch, so the branch grows out of its crown.
       for (const c of colliders) {
         if (c.kind !== 'oneway' || c.box.maxY < 6) continue;

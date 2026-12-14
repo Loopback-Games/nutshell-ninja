@@ -1,5 +1,6 @@
 import { bodyBox } from './body';
 import { Badger } from './boss/badger';
+import { Skunk } from './boss/skunk';
 import { CollisionWorld, overlaps, type Box, type Collider } from './collision';
 import { applyKnockback, resolveHits, type Actor, type Attack } from './combat';
 import { spawnEnemy } from './enemies';
@@ -91,8 +92,8 @@ export class Sim {
   private thornGrace = 0;
   /** Which level enemy entry each live actor came from, for section resets. */
   private readonly spawnIndex = new Map<number, number>();
-  /** The Bramble Badger, once the fight has started (kept after it falls). */
-  boss: Badger | null = null;
+  /** The arena boss stays available through the victory animation. */
+  boss: Badger | Skunk | null = null;
   /** The arena while its walls are closed. */
   arenaLocked: Box | null = null;
   bossDefeated = false;
@@ -250,7 +251,10 @@ export class Sim {
       if (t.kind === 'arenaLock' && !this.arenaLocked) this.lockArena(arena);
       if (t.kind === 'bossStart' && !this.boss) {
         if (!this.arenaLocked) this.lockArena(arena);
-        this.boss = new Badger(this.allocId(), arena, this.params);
+        this.boss =
+          t.value === 'skunk'
+            ? new Skunk(this.allocId(), arena, this.params)
+            : new Badger(this.allocId(), arena, this.params);
         this.addActor(this.boss);
         this.emit('bossStart', this.boss.body.x, this.boss.body.y, { boss: t.value });
       }
@@ -311,14 +315,16 @@ export class Sim {
       }
       this.resetSection(cp.x);
       const boss = this.boss;
-      // A badger already knocked out (say, by a bomb while Hazel was down) stays down.
+      // A boss already knocked out (say, by a bomb while Hazel was down) stays down.
       if (boss && !this.bossDefeated && boss.state !== 'ko' && boss.health > 0) {
         // The fight restarts from the top of the boss's current phase.
-        boss.clearHazards(this);
-        const gone = new Set(boss.summoned);
-        for (let i = this.actors.length - 1; i >= 0; i--) {
-          const a = this.actors[i];
-          if (a && gone.has(a.id)) this.actors.splice(i, 1);
+        if (boss.kind === 'badger') {
+          boss.clearHazards(this);
+          const gone = new Set(boss.summoned);
+          for (let i = this.actors.length - 1; i >= 0; i--) {
+            const a = this.actors[i];
+            if (a && gone.has(a.id)) this.actors.splice(i, 1);
+          }
         }
         boss.resetToPhaseStart();
       }

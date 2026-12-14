@@ -126,8 +126,8 @@ export class ArenaView {
     for (const c of this.walls.children) c.scale.setScalar(Math.max(0.001, g));
 
     const boss = sim.boss;
-    const vines = boss && !sim.bossDefeated ? boss.vines : [];
-    const waves = boss && !sim.bossDefeated ? boss.waves : [];
+    const vines = boss?.kind === 'badger' && !sim.bossDefeated ? boss.vines : [];
+    const waves = boss?.kind === 'badger' && !sim.bossDefeated ? boss.waves : [];
     while (this.vines.length < vines.length) {
       const tell = new Mesh(this.tellGeo, this.tellMat);
       tell.rotation.x = -Math.PI / 2;

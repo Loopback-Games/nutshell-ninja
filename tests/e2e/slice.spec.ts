@@ -48,12 +48,30 @@ test('tutorial replay reaches checkpoint 1', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('boss replay reaches results', async ({ page }) => {
+test('boss replay reaches results and continues into Lantern Lane', async ({ page }) => {
   const errors = watchErrors(page);
   await runReplay(page, 'boss-story');
   await expect(page.locator('[data-screen="results"]')).toBeVisible();
   await expect(page.getByRole('heading', { name: /cleared/ })).toBeVisible();
   expect(await page.evaluate(() => window.__nn?.hash)).toBe(recordedHash('boss-story'));
+  await page.getByRole('button', { name: 'Next Level' }).click();
+  await page.waitForFunction(() => window.__nn?.scene === 'shops' && window.__nn.tick > 0);
+  expect(await page.evaluate(() => window.__nn?.sim.difficulty)).toBe('story');
+  await page.evaluate(() => {
+    const sim = window.__nn?.sim;
+    if (sim) sim.player.body.x = 284;
+  });
+  await expect(page.getByText('Sable the Skunk')).toBeVisible();
+  await page.evaluate(() => {
+    const boss = window.__nn?.sim.boss;
+    if (boss) boss.health = 0;
+  });
+  await expect(page.getByRole('heading', { name: 'Lantern Lane cleared!' })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByRole('button', { name: 'Next Level' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Replay Level' }).click();
+  await page.waitForFunction(() => window.__nn?.scene === 'shops' && window.__nn.tick > 0);
   expect(errors).toEqual([]);
 });
 

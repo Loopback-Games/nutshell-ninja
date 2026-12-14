@@ -15,17 +15,18 @@ const widths: Readonly<Record<string, number>> = {
   rock: 1.5,
   fern: 1.2,
   bigMushroom: 1,
+  cottage: 5,
   log: 3.4,
 };
 
 /** Soft contact shadows remain visible when the low preset turns off screen-space AO. */
-export function groundShade(items: LevelDef['dressing']) {
+export function contactShadow(opacity = 0.66) {
   const plane = new PlaneGeometry(1, 1, 8, 8);
   const p = plane.getAttribute('position');
   const color = new BufferAttribute(new Float32Array(p.count * 4), 4);
   for (let i = 0; i < p.count; i++) {
     const r2 = 4 * (p.getX(i) ** 2 + p.getY(i) ** 2);
-    color.setXYZW(i, 0.012, 0.009, 0.027, 0.66 * Math.max(0, 1 - r2) ** 2);
+    color.setXYZW(i, 0.012, 0.009, 0.027, opacity * Math.max(0, 1 - r2) ** 2);
   }
   plane.setAttribute('color', color);
   plane.rotateX(-Math.PI / 2);
@@ -35,8 +36,17 @@ export function groundShade(items: LevelDef['dressing']) {
     depthWrite: false,
     fog: false,
   });
+  const shadow = new Mesh(plane, mat);
+  shadow.layers.set(FX_LAYER);
+  return shadow;
+}
+
+export function groundShade(items: LevelDef['dressing']) {
+  const feet = contactShadow();
+  feet.scale.set(0.85, 1, 0.54);
   const plants = items.filter((item) => widths[item.kind] !== undefined);
-  const shade = new InstancedMesh(plane, mat, plants.length);
+  const shade = new InstancedMesh(feet.geometry, feet.material, plants.length);
+  shade.layers.set(FX_LAYER);
   const matrix = new Matrix4();
   plants.forEach((item, i) => {
     const width = item.scale * (widths[item.kind] ?? 1);
@@ -44,8 +54,5 @@ export function groundShade(items: LevelDef['dressing']) {
     matrix.setPosition(item.x, item.y + 0.038, item.z);
     shade.setMatrixAt(i, matrix);
   });
-  const feet = new Mesh(plane, mat);
-  feet.scale.set(0.85, 1, 0.54);
-  for (const m of [feet, shade]) m.layers.set(FX_LAYER);
   return { shade, feet };
 }

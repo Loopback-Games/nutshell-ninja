@@ -136,7 +136,7 @@ export function bossBot(): Bot {
     const boss = sim.boss;
     if (p.state === 'ko' || sim.respawning > 0) return [];
     if (!boss) return ['right'];
-    if (sim.bossDefeated || boss.state === 'ko') return [];
+    if (boss.kind !== 'badger' || sim.bossDefeated || boss.state === 'ko') return [];
     const out: Action[] = [];
     if (jumpHold > 0) {
       jumpHold--;

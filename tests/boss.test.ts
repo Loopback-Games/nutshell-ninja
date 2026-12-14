@@ -39,7 +39,7 @@ function fight(difficulty: Difficulty = 'normal') {
   sim.player.body.x = 4.5;
   const events = pad.step();
   const boss = sim.boss;
-  if (!boss) throw new Error('boss did not start');
+  if (!(boss instanceof Badger)) throw new Error('badger did not start');
   return { sim, pad, boss, events };
 }
 

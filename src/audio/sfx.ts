@@ -22,6 +22,7 @@ export type SfxName =
   | 'checkpoint'
   | 'hornetBuzz'
   | 'crowCaw'
+  | 'pigeonCoo'
   | 'beetleScuttle'
   | 'bossRoar'
   | 'bossSlam'
@@ -50,6 +51,7 @@ export const ALL_SFX: readonly SfxName[] = [
   'checkpoint',
   'hornetBuzz',
   'crowCaw',
+  'pigeonCoo',
   'beetleScuttle',
   'bossRoar',
   'bossSlam',
@@ -79,6 +81,7 @@ export const EVENT_SFX: Readonly<Record<string, SfxName>> = {
   throw: 'throw',
   explode: 'explosion',
   cloud: 'puff',
+  spray: 'puff',
   split: 'puff',
   splash: 'puff',
   stick: 'shellBlock',
@@ -89,6 +92,9 @@ export const EVENT_SFX: Readonly<Record<string, SfxName>> = {
   enemyKo: 'ko',
   checkpoint: 'checkpoint',
   sting: 'hornetBuzz',
+  hiss: 'glide',
+  coo: 'pigeonCoo',
+  toss: 'throw',
   swoop: 'crowCaw',
   summon: 'beetleScuttle',
   vineTell: 'beetleScuttle',
@@ -123,6 +129,7 @@ const EVENT_TWEAK: Readonly<Record<string, SfxOptions>> = {
   slide: { gain: 0.5, pitch: 0.8 },
   split: { gain: 0.6, pitch: 1.4 },
   splash: { pitch: 0.6 },
+  spray: { pitch: 1.25, gain: 1.4 },
   stick: { gain: 0.5, pitch: 1.6 },
   enemyKo: { gain: 0.7, pitch: 1.5 },
   thorns: { pitch: 1.2 },
@@ -266,6 +273,9 @@ export class Sfx {
         // hornet shooting often doesn't grate.
         this.slide(bus, t, 'triangle', 620 * p, 380 * p, 0.1, 0.09);
         return this.slide(bus, t, 'sine', 1240 * p, 760 * p, 0.07, 0.03);
+      case 'pigeonCoo':
+        this.slide(bus, t, 'sine', 420 * p, 520 * p, 0.18, 0.18);
+        return this.slide(bus, t + 0.15, 'sine', 500 * p, 330 * p, 0.32, 0.16);
       case 'crowCaw':
         this.slide(bus, t, 'sawtooth', 900 * p, 520 * p, 0.22, 0.18);
         this.burst(bus, t, 0.22, 1500 * p, 0.25, 'bandpass');

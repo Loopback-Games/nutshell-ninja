@@ -20,7 +20,7 @@ export interface ValidateOptions {
 }
 
 const STAND_TOLERANCE = 0.05;
-const GROUND_ENEMIES = new Set(['beetle']);
+const GROUND_ENEMIES = new Set(['beetle', 'cat', 'raccoon', 'pigeon']);
 
 function standsOn(world: CollisionWorld, at: Vec2): boolean {
   const h = world.groundHeightAt(at.x, at.y + STAND_TOLERANCE, STAND_TOLERANCE * 2);

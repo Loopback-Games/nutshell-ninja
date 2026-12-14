@@ -19,8 +19,9 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { InputSampler } from './input/sampler';
-import { sandbox } from './levels/sandbox';
-import { whisperingOaks } from './levels/whispering-oaks';
+import { levelById } from './levels';
+import { lanternLane } from './levels/lantern-lane';
+import type { LevelDef } from './sim/level';
 import { FixedLoop } from './sim/loop';
 import { Rng } from './sim/rng';
 import { TUNING } from './sim/tuning';
@@ -43,6 +44,7 @@ import { RESPAWN_FADE_TICKS } from './sim/sim';
 import { buildDressing } from './view/kit/dressing';
 import { breezeTime } from './view/kit/flora';
 import { buildGround } from './view/kit/ground';
+import { buildNeighborhood } from './view/kit/neighborhood';
 import { groundShade } from './view/kit/shade';
 import { setKitTextures } from './view/kit/shared';
 import { followGodRays, makeGodRays, Particles, setGodRayStrength } from './view/particles';
@@ -63,7 +65,6 @@ import { Ui } from './ui/ui';
 import { loadSave, type Settings } from './ui/storage';
 import { Sfx, sfxFor } from './audio/sfx';
 import { Music, MusicDirector } from './audio/music';
-import { LEVELS } from './levels';
 import { simHash } from './sim/hash';
 import { EMPTY_FRAME, type InputFrame } from './sim/input';
 import {
@@ -76,7 +77,6 @@ import {
 
 /** How far below the arena floor the locked camera may still look. */
 const CAMERA_FLOOR_MARGIN = 3.4;
-/** The victory moment between the badger falling and the results screen. */
 /** Seconds for ambient occlusion to fade out or back in around the boss fight. */
 const AO_FADE = 0.6;
 const VICTORY_TICKS = 3 * SIM_HZ;
@@ -163,28 +163,46 @@ async function boot(): Promise<void> {
   const replay = replayName
     ? await loadReplay(`${import.meta.env.BASE_URL}replays/${replayName}.json`)
     : null;
-  // ?level=sandbox keeps the movement test bed reachable.
-  const level =
-    (replay && LEVELS[replay.level]) ||
-    (params.get('level') === 'sandbox' ? sandbox : whisperingOaks);
+  let level = levelById(replay?.level ?? params.get('level') ?? '');
   let sim = replay ? simForReplay(level, replay) : new Sim(level, 'normal', 1);
   const base = import.meta.env.BASE_URL;
   const loader = new TextureLoader();
   const tex = (path: string) => loader.loadAsync(`${base}${path}`);
-  const [gltf, bark, moss, dirt, litter, stone, cap, woodEnd, oak, valleys, heights] =
-    await Promise.all([
-      new GLTFLoader().loadAsync(`${base}models/hazel.glb`),
-      tex('textures/bark.jpg'),
-      tex('textures/moss.jpg'),
-      tex('textures/dirt.jpg'),
-      tex('textures/leaf_litter.jpg'),
-      tex('textures/stone.jpg'),
-      tex('textures/mushroom_cap.jpg'),
-      tex('textures/wood_end.jpg'),
-      tex('textures/oak.webp'),
-      tex('backdrops/valleys.jpg'),
-      tex('backdrops/heights.jpg'),
-    ]);
+  const [
+    gltf,
+    bark,
+    moss,
+    dirt,
+    litter,
+    stone,
+    cap,
+    woodEnd,
+    oak,
+    valleys,
+    heights,
+    shops,
+    canal,
+    roofs,
+    market,
+    courtyard,
+  ] = await Promise.all([
+    new GLTFLoader().loadAsync(`${base}models/hazel.glb`),
+    tex('textures/bark.jpg'),
+    tex('textures/moss.jpg'),
+    tex('textures/dirt.jpg'),
+    tex('textures/leaf_litter.jpg'),
+    tex('textures/stone.jpg'),
+    tex('textures/mushroom_cap.jpg'),
+    tex('textures/wood_end.jpg'),
+    tex('textures/oak.webp'),
+    tex('backdrops/valleys.jpg'),
+    tex('backdrops/heights.jpg'),
+    tex('backdrops/lane-shops.jpg'),
+    tex('backdrops/lane-canal.jpg'),
+    tex('backdrops/lane-roofs.jpg'),
+    tex('backdrops/lane-market.jpg'),
+    tex('backdrops/lane-courtyard.jpg'),
+  ]);
   setKitTextures({
     bark,
     moss,
@@ -195,27 +213,41 @@ async function boot(): Promise<void> {
     wood_end: woodEnd,
     oak,
   });
-  const inMood = (mood: string) => (x: number) =>
-    level.sections.some((sec) => sec.mood === mood && x >= sec.fromX && x < sec.toX);
-  const backdrops = new Backdrops({ valleys, heights }, level.sections);
-  const ground = buildGround(
-    level.colliders,
-    { dirt, moss, bark, leaf_litter: litter, stone },
-    {
-      creekVista: backdrops.creekVista,
-      barkAt: (x) => x < level.bounds.minX || x > level.bounds.maxX || inMood('canopy')(x),
-    },
-  );
-  scene.add(ground);
-  const { shade, feet } = groundShade(level.dressing);
-  scene.add(shade, feet);
-  const water: unknown = ground.userData.water;
-  if (water instanceof MeshStandardMaterial) {
-    water.envMap = forestEnvironment(renderer);
-    water.envMapIntensity = 0.8;
+  const environment = forestEnvironment(renderer);
+  function buildWorld(level: LevelDef) {
+    const root = new Group();
+    const neighborhood = level === lanternLane ? buildNeighborhood(level) : null;
+    if (neighborhood) root.add(neighborhood.root);
+    const backdrops = new Backdrops(
+      { valleys, heights, shops, canal, roofs, market, courtyard },
+      level.sections,
+    );
+    const ground = buildGround(
+      neighborhood?.terrain ?? level.colliders,
+      { dirt, moss, bark, leaf_litter: litter, stone },
+      {
+        creekVista: backdrops.creekVista,
+        canal: !!neighborhood,
+        barkAt: (x) =>
+          x < level.bounds.minX ||
+          x > level.bounds.maxX ||
+          level.sections.some((s) => s.mood === 'canopy' && x >= s.fromX && x < s.toX),
+      },
+    );
+    const { shade, feet } = groundShade(level.dressing);
+    const water: unknown = ground.userData.water;
+    if (water instanceof MeshStandardMaterial) {
+      water.envMap = environment;
+      water.envMapIntensity = 0.8;
+    }
+    const dressing = buildDressing(level.dressing, new Rng(1), level.sections);
+    root.add(ground, shade, feet, dressing, backdrops.root);
+    return { root, backdrops, dressing, feet, water };
   }
-  scene.add(buildDressing(level.dressing, new Rng(1), level.sections));
-  scene.add(backdrops.root);
+  // Build scenery only on the first visit. Reuse it across replays and level changes.
+  let world = buildWorld(level);
+  const worlds = new Map([[level, world]]);
+  scene.add(world.root);
   const particles = [
     new Particles('leaves', Math.round(90 * quality.particleMul), 3),
     new Particles('pollen', Math.round(240 * quality.particleMul), 5),
@@ -301,14 +333,21 @@ async function boot(): Promise<void> {
 
   let playerCue: PlayerCue | undefined;
 
-  function newRun(difficulty: Difficulty): void {
+  function newRun(difficulty: Difficulty, target = level): void {
+    if (target !== level) {
+      scene.remove(world.root);
+      level = target;
+      world = worlds.get(level) ?? buildWorld(level);
+      worlds.set(level, world);
+      scene.add(world.root);
+    }
     playerCue = undefined;
     scene.remove(runGroup);
     runGroup.traverse((o) => {
       if (o instanceof Mesh) o.geometry.dispose();
     });
-    sim = replay ? simForReplay(level, replay) : new Sim(level, difficulty, 1);
-    replayer = replay ? new ReplayPlayer(replay) : null;
+    sim = new Sim(level, difficulty, 1);
+    replayer = null;
     replayDone = false;
     recorder = recording ? new ReplayRecorder({ seed: 1, level: level.id, difficulty }) : null;
     runGroup = new Group();
@@ -331,7 +370,8 @@ async function boot(): Promise<void> {
     input,
     storage: window.localStorage,
     getPads: () => navigator.getGamepads(),
-    onStart: (d) => newRun(d),
+    initialLevel: level,
+    onStart: newRun,
     onReplay: () => newRun(sim.difficulty),
     onQuitToTitle: () => newRun(ui.settings.difficulty),
     onRestartCheckpoint: () => sim.restartFromCheckpoint(),
@@ -399,7 +439,7 @@ async function boot(): Promise<void> {
       }
       if (ui.screen !== 'playing') return;
       if (victoryOver()) {
-        ui.showResults(level.id, level.name, runResults(sim));
+        ui.showResults(level.id, level.name, runResults(sim), sim.difficulty);
         return;
       }
       stepOnce(frame, false);
@@ -415,6 +455,8 @@ async function boot(): Promise<void> {
           MathUtils.clamp(Math.abs(p.body.vx) / TUNING.runSpeed, 0.35, 1) * 1.75,
         );
       hazel.setPose(x, y, p.facing, spinFor(p));
+      const { dressing, feet, backdrops, water } = world;
+      dressing.update(x, y, ui.screen === 'playing' ? frameDt : 0);
       feet.visible = p.body.grounded;
       feet.position.set(x, y + 0.039, 0);
       // The lock clamps the view, not the floor: leave the usual framing below the ground.
@@ -516,7 +558,8 @@ async function boot(): Promise<void> {
       setTimeout(fastForward, 0);
       return;
     }
-    if (sim.finishTick !== null) ui.showResults(level.id, level.name, runResults(sim));
+    if (sim.finishTick !== null)
+      ui.showResults(level.id, level.name, runResults(sim), sim.difficulty);
   }
 
   let last = performance.now();
@@ -531,7 +574,7 @@ async function boot(): Promise<void> {
     if (live) music.setMode(director.update(sim));
     else if (ui.screen === 'title' || ui.screen === 'results') music.setMode('explore');
     music.update();
-    loop.advance(live && !fastReplay ? frameDt : 0);
+    loop.advance(live && !(fastReplay && replayer) ? frameDt : 0);
     ui.updateHud(sim, input.lastDevice);
     // Impact freeze and menus hold the pose too.
     hazel.update(sim.hitstop > 0 || !live ? 0 : frameDt);

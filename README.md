@@ -2,11 +2,8 @@
 
 A 3D side-scroller for desktop browsers, built with three.js. Hazel is a ninja squirrel with a
 twig katana, hazelnut nunchaku, shuriken and a bag of woodland bombs: chestnut burrs, pinecones
-that split in three and puffballs that confuse. She fights her way through the Whispering Oaks to
-the Bramble Badger.
-
-This is the first vertical slice: one complete forest level, made to look and play like the
-finished game before the neighborhood and city levels are built.
+that split in three and puffballs that confuse. Her journey takes her through Whispering Oaks
+and across the rooftops of Lantern Lane.
 
 ## Run it
 
@@ -56,11 +53,22 @@ is the way through the badger's final phase on Ninja.
 Health is counted in acorns, two halves each. Acorns are also what heals: each one picked up
 restores a whole acorn, and defeated foes sometimes drop one while Hazel is hurt. Ticks are 1/120 s.
 
-## The level
+## Levels
+
+Choose a **Level** on the title screen with Left or Right, then select **Start**. Clearing
+Whispering Oaks also opens **Next Level** on the results screen. It starts Lantern Lane with
+a fresh kit on the same difficulty. Each level keeps its own records and scroll collection.
 
 Whispering Oaks runs from a sunny meadow tutorial through root tunnels, a canopy climb, a creek of
-floating logs and a beetle gauntlet to the boss clearing. It has three checkpoints, a trail of
-berries to collect, healing acorns and five hidden ninja scrolls. The results screen ranks you on
+floating logs and a beetle gauntlet to the Bramble Badger's clearing.
+
+Lantern Lane climbs over tiled shops, crosses a canal and winds through a night market to
+the bell tower. Watch Sable the Skunk's tail. When the stripe lights up, jump the spray.
+In the second phase she turns to spray the other way too. Parry her pounce to earn a
+double-damage opening.
+
+Each level has three checkpoints, a trail of berries to collect, healing acorns and five
+hidden ninja scrolls. The results screen ranks you on
 time, style, deaths and scrolls, and shows the run's stats: time, deaths, restarts and best combo;
 berries, scrolls and acorns collected; foes defeated and parries; and every throw, hit and swing
 by weapon.
@@ -88,6 +96,7 @@ makes replays possible:
 Other dev URL options:
 
 - `?start` skips the title.
+- `?start&level=lantern-lane` starts the second level directly.
 - `?quality=high|medium|low` overrides the quality preset.
 - `?perf` shows a frame-time overlay.
 
@@ -99,7 +108,7 @@ Performance targets and measurements are in [`docs/perf.md`](docs/perf.md). The 
 
 ```text
 src/sim       deterministic game logic: physics, player, combat, enemies, boss, level format
-src/levels    level data (Whispering Oaks, a sandbox)
+src/levels    level data (Whispering Oaks, Lantern Lane, a sandbox)
 src/view      three.js rendering: characters, materials, post stack, camera, effects, world kit
 src/ui        HTML overlay: title, HUD, pause, settings, results
 src/audio     procedural sound effects and adaptive music (Web Audio, no audio files)
@@ -116,6 +125,8 @@ tests         Vitest suites, Playwright specs, bot-made replays
   - Hazel and the Bramble Badger are the project owner's own designs, made in the Tripo studio.
   - They were prepared for the game with `tools/blender/prepare_skinned.py`.
   - Hazel's tail gets its own bone chain, with a damped bend that follows her speed.
+  - Sable uses a temporary code-built model in `src/view/enemies/skunk.ts`. The fight logic
+    lives separately in `src/sim/boss/skunk.ts`.
 - **Textures, backdrops and title art:** generated with the Codex CLI. Prompts and processing are
   in [`assets/art/PROVENANCE.md`](assets/art/PROVENANCE.md).
 - **Code-built:** the trees, brambles, enemies, effects, sounds and music.

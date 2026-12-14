@@ -1,7 +1,17 @@
-import { Box3, InstancedMesh, Mesh, Raycaster, Texture, Vector3, type Object3D } from 'three';
+import {
+  Box3,
+  InstancedMesh,
+  Mesh,
+  Raycaster,
+  Texture,
+  Vector3,
+  type Object3D,
+  type Vector2,
+} from 'three';
 import { describe, expect, it } from 'vitest';
 import { sandbox } from '../src/levels/sandbox';
 import { groundAt, scatterForest, scatterMood } from '../src/levels/scatter';
+import { whisperingOaks } from '../src/levels/whispering-oaks';
 import { oneway, solid, type LevelDef } from '../src/sim/level';
 import { Rng } from '../src/sim/rng';
 import { buildDressing } from '../src/view/kit/dressing';
@@ -158,12 +168,34 @@ describe('forest kit', () => {
     expect(box.max.y).toBeGreaterThan(11.9);
   });
 
-  it('a trunk over a slide gap is hollowed out down to the ground, with the lane left clear', () => {
-    const colliders = [solid(-10, 10, 0), solid(2, 4, 12, 0.7)];
-    const ground = buildGround(colliders, textures(), { barkAt: (x) => x > 0 });
+  function slideTrunk(width: number) {
+    const colliders = [solid(-10, 10, 0), solid(3 - width / 2, 3 + width / 2, 12, 0.7)];
+    const ground = buildGround(colliders, textures(), { barkAt: () => true });
     const trunk = ground.children.find((o) => o.userData.trunk === true);
     if (!trunk) throw new Error('no trunk');
     trunk.updateMatrixWorld(true);
+    return trunk;
+  }
+
+  it.each([1, 2])('the grain wraps continuously around a %i-unit hollow trunk', (width) => {
+    const trunk = slideTrunk(width);
+    // Follow the painted grain across both shoulders, below and above the old foot seam.
+    const ray = new Raycaster();
+    for (const y of [3.5, 3.9]) {
+      let previous: Vector2 | undefined;
+      for (let i = -19; i <= 19; i++) {
+        const x = 3 + (i / 40) * width;
+        ray.set(new Vector3(x, y, 5), new Vector3(0, 0, -1));
+        const uv = ray.intersectObject(trunk)[0]?.uv;
+        if (!uv) throw new Error(`missing bark at ${x}, ${y}`);
+        if (previous) expect(uv.distanceTo(previous)).toBeLessThan(0.1);
+        previous = uv;
+      }
+    }
+  });
+
+  it.each([1, 2])('a %i-unit trunk has a slide-high hollow and a clear lane', (width) => {
+    const trunk = slideTrunk(width);
     const ray = new Raycaster();
     // Looking in from the camera through the arched mouth: the hollow's back wall, behind the
     // lane. Full height in the middle, lower toward the arch's sides.
@@ -182,11 +214,15 @@ describe('forest kit', () => {
         if (hit) expect(hit.point.z, `${x}, ${y}`).toBeLessThan(-0.3);
       }
     }
-    // Along the lane itself, nothing stands in the way.
-    for (const y of [0.1, 0.4, 0.65]) {
-      ray.set(new Vector3(-1, y, 0), new Vector3(1, 0, 0));
-      ray.far = 6;
-      expect(ray.intersectObject(trunk, true), `lane ${y}`).toEqual([]);
+    ray.set(new Vector3(3, 0.9, 5), new Vector3(0, 0, -1));
+    expect(ray.intersectObject(trunk)[0]?.point.z).toBeGreaterThan(0);
+    // Keep the full width of the lane clear.
+    for (const z of [-0.45, 0, 0.45]) {
+      for (const y of [0.1, 0.4, 0.65]) {
+        ray.set(new Vector3(-1, y, z), new Vector3(1, 0, 0));
+        ray.far = 6;
+        expect(ray.intersectObject(trunk, true), `lane ${y}, ${z}`).toEqual([]);
+      }
     }
   });
 
@@ -223,6 +259,20 @@ describe('forest kit', () => {
     const colliders = [solid(0, 40, 0), solid(10, 20, 7, 2.8)];
     expect(groundAt(colliders, 15)).toBe(0);
     expect(groundAt(colliders, 5)).toBe(0);
+  });
+
+  it('the owl greets Hazel on the rooftop and sleeps when she passes underneath', () => {
+    const garden = whisperingOaks.dressing.filter((item) => item.kind === 'cottage');
+    const root = buildDressing(garden, new Rng(1));
+    const heart = root.getObjectByName('owl greeting');
+    if (!heart) throw new Error('missing owl greeting');
+
+    root.update(83, 0, 1);
+    expect(heart.visible).toBe(false);
+    root.update(83, 7, 1);
+    expect(heart.visible).toBe(true);
+    root.update(98, 7, 1);
+    expect(heart.visible).toBe(false);
   });
 
   it('an overhang is shallow, with a back wall down to the floor', () => {

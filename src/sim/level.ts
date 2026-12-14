@@ -15,11 +15,22 @@ export type PickupKind =
   | 'shurikens'
   | 'nunchaku';
 
-export type EnemyKind = 'beetle' | 'hornet' | 'crow';
+export type EnemyKind = 'beetle' | 'hornet' | 'crow' | 'cat' | 'raccoon' | 'pigeon';
 /** Every kind of actor, including ones the sim spawns itself rather than the level. */
-export type ActorKind = EnemyKind | 'badger';
+export type ActorKind = EnemyKind | 'badger' | 'skunk';
 
-export type SectionMood = 'meadow' | 'roots' | 'canopy' | 'creek' | 'gauntlet' | 'boss';
+export type SectionMood =
+  | 'meadow'
+  | 'roots'
+  | 'canopy'
+  | 'creek'
+  | 'gauntlet'
+  | 'boss'
+  | 'shops'
+  | 'canal'
+  | 'roofs'
+  | 'market'
+  | 'courtyard';
 
 /** A level is plain data: the sim builds its world from it and the view dresses it. */
 export interface LevelDef {
