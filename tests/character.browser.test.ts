@@ -1,26 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, Vector3 } from 'three';
+import { Bone, Box3, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOVES } from '../src/sim/moves';
 import { Player } from '../src/sim/player';
 import { animForPlayer } from '../src/view/anim-select';
 import { CharacterView } from '../src/view/character';
 import { HAZEL_CLIPS, type AnimKey } from '../src/view/clip-map';
+import { HeldWeapons } from '../src/view/weapons';
 
 describe('CharacterView', () => {
   it('reaches and holds contact for both weapons, even through an interrupted blend', async () => {
     const gltf = await new GLTFLoader().loadAsync('/models/hazel.glb');
     const view = new CharacterView(gltf, HAZEL_CLIPS);
+    const hand = gltf.scene.getObjectByName('mixamorigRightHand');
+    if (!(hand instanceof Bone)) throw Error('Missing hand');
+    const held = new HeldWeapons(hand, null);
     const player = new Player(0, 0);
     player.state = 'attack';
-    const reach = () =>
-      Math.max(
+    // The strike is whatever reaches furthest ahead: a hand, or the katana's point.
+    const reach = () => {
+      held.update(0);
+      return Math.max(
+        held.grip.localToWorld(new Vector3(0, 0.58, 0)).x,
         ...['LeftHand', 'RightHand'].map((name) => {
           const hand = gltf.scene.getObjectByName('mixamorig' + name);
           if (!hand) throw Error('Missing hand');
           return hand.getWorldPosition(new Vector3()).x;
         }),
       );
+    };
     for (const weapon of Object.values(MOVES)) {
       view.play('idle');
       view.update(0.15);

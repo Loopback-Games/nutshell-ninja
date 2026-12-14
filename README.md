@@ -23,7 +23,7 @@ You can change it under Settings; the change applies to the next run.
 | Move                     | `A` `D` or `←` `→`             | Left stick                     |
 | Jump, double jump        | `Space`                        | Ⓐ                              |
 | Glide (hold in the air)  | hold `Space`                   | hold Ⓐ                         |
-| Punch (combo)            | `J`                            | Ⓧ                              |
+| Weapon combo (slash ×3)  | `J`                            | Ⓧ                              |
 | Kick (twice: roundhouse) | `K`                            | Ⓨ                              |
 | Bash / launcher          | hold `S` / `W`, `K`            | hold stick ▼ / ▲, Ⓨ            |
 | Air kick / slam          | `K` / hold `S`, `K` in the air | Ⓨ / hold stick ▼, Ⓨ in the air |
@@ -33,11 +33,14 @@ You can change it under Settings; the change applies to the next run.
 | Shuriken                 | `L`                            | RB                             |
 | Bomb (hold to aim)       | `I`                            | RT                             |
 | Choose bomb              | `E`                            | D-pad ▼                        |
-| Swap weapon              | `Q`                            | D-pad ▲                        |
+| Swap katana / nunchaku   | `Q`                            | D-pad ▲                        |
 | Pause                    | `Esc`                          | Start                          |
 
 If RT pauses and RB throws bombs, choose **Settings → Gamepad → Linux raw**. Auto uses
 that layout for unmapped pads with at least 15 buttons. Choose Standard to override it.
+
+Hazel carries her twig katana from the start. Ⓧ slashes down, slashes back up and finishes with
+a thrust. Once she finds the hazelnut nunchaku, swap to it for faster, wider and lighter strikes.
 
 Tap block just before a hit lands to parry. A parry opens a slow-motion counter window, and it
 is the way through the badger's final phase on Ninja.

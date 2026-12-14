@@ -112,6 +112,29 @@ describe('Ui', () => {
     expect(started).toEqual(['lantern-lane', 'whispering-oaks']);
   });
 
+  it('title buttons keep their size whichever level and difficulty are picked', () => {
+    const { root, ui } = setup();
+    ui.showTitle();
+    const title = root.querySelector<HTMLElement>('[data-screen="title"]');
+    const widths = () =>
+      [...(title?.querySelectorAll<HTMLElement>('.nn-item') ?? [])].map((b) => b.offsetWidth);
+    const before = widths();
+    expect(before.length).toBe(4);
+    key('keydown', 'ArrowDown');
+    key('keydown', 'ArrowDown');
+    for (let i = 0; i < 2; i++) {
+      key('keydown', 'ArrowRight');
+      expect(widths()).toEqual(before);
+    }
+    key('keydown', 'ArrowUp');
+    for (let i = 0; i < 3; i++) {
+      key('keydown', 'ArrowRight');
+      expect(widths()).toEqual(before);
+    }
+    // The visible value still names the choice.
+    expect(title?.querySelector('.nn-item.selected .value')?.textContent).toContain('Normal');
+  });
+
   it('keeps best ranks and scrolls separate between levels', () => {
     const { ui } = setup();
     ui.showResults('whispering-oaks', 'Whispering Oaks', RESULTS);

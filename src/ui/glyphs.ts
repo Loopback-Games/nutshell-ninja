@@ -43,7 +43,7 @@ export const CONTROL_ROWS: ReadonlyArray<{ label: string; actions: readonly Acti
   { label: 'Move', actions: ['left', 'right'] },
   { label: 'Jump / double jump', actions: ['jump'] },
   { label: 'Glide (hold in the air)', actions: ['jump'] },
-  { label: 'Punch', actions: ['light'] },
+  { label: 'Weapon combo (slash, slash, thrust)', actions: ['light'] },
   { label: 'Kick (twice for a roundhouse)', actions: ['heavy'] },
   { label: 'Bash (hold down)', actions: ['down', 'heavy'] },
   { label: 'Launcher (hold up)', actions: ['up', 'heavy'] },
@@ -53,7 +53,7 @@ export const CONTROL_ROWS: ReadonlyArray<{ label: string; actions: readonly Acti
   { label: 'Shuriken', actions: ['shuriken'] },
   { label: 'Bomb (hold to aim)', actions: ['bomb'] },
   { label: 'Choose bomb', actions: ['cycle'] },
-  { label: 'Swap weapon', actions: ['swap'] },
+  { label: 'Swap katana / nunchaku', actions: ['swap'] },
   { label: 'Pause', actions: ['pause'] },
 ];
 

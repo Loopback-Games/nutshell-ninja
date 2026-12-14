@@ -17,17 +17,17 @@ interface Pose {
   phase?: number;
 }
 
-// Peak reach of the striking hand or foot, sampled at 24 intervals per trimmed clip.
+// Peak reach of the striking hand, foot or blade, as a fraction of each trimmed clip.
 const CONTACT: Record<MoveName, number> = {
-  light1: 12 / 24,
-  light2: 11 / 24,
-  light3: 13 / 24,
+  light1: 0.5,
+  light2: 0.64,
+  light3: 0.49,
   kick: 9 / 24,
   roundhouse: 13 / 24,
   heavy: 11 / 24,
   launcher: 13 / 24,
-  air1: 13 / 24,
-  air2: 11 / 24,
+  air1: 0.5,
+  air2: 0.64,
   airKick: 9 / 24,
   slam: 10 / 24,
   dash: 8 / 24,
@@ -109,4 +109,26 @@ export function spinFor(p: Player): number {
   if (p.state !== 'attack' || p.move?.name !== 'roundhouse') return 0;
   const t = MathUtils.clamp((p.stateTicks - SPIN_START) / (SPIN_END - SPIN_START), 0, 1);
   return p.facing * 2 * Math.PI * MathUtils.smoothstep(t, 0, 1);
+}
+
+/** Moves that swing the weapon (not kicks), and the one that stabs with it. */
+const WEAPON_MOVES: ReadonlySet<MoveName> = new Set([
+  'light1',
+  'light2',
+  'light3',
+  'air1',
+  'air2',
+  'heavy',
+  'slam',
+  'dash',
+]);
+const THRUSTS: ReadonlySet<MoveName> = new Set(['light3']);
+
+/** How the held weapon should look this frame: a swing trail, and the blade along the arm. */
+export function weaponCueFor(p: Player): { swinging: boolean; thrust: number } {
+  const name = p.state === 'attack' ? p.move?.name : undefined;
+  return {
+    swinging: name !== undefined && WEAPON_MOVES.has(name),
+    thrust: name !== undefined && THRUSTS.has(name) ? 1 : 0,
+  };
 }

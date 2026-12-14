@@ -46,10 +46,19 @@ export function cycler<T extends string>(
 ): MenuItem {
   const b = el('button', 'nn-item nn-outline');
   b.type = 'button';
+  // Every option sits in the same grid cell, invisible, so the row is as wide as the longest
+  // one and does not change size as the choice changes.
   const value = el('span', 'value');
+  const current = el('span', 'nn-current');
+  const sizers = options.map((o) => {
+    const s = el('span', 'nn-sizer', o.label);
+    s.setAttribute('aria-hidden', 'true');
+    return s;
+  });
+  value.append(...sizers, current);
   b.append(el('span', '', label), value);
   const refresh = () => {
-    value.textContent = options.find((o) => o.value === get())?.label ?? '';
+    current.textContent = options.find((o) => o.value === get())?.label ?? '';
   };
   const adjust = (dir: -1 | 1) => {
     const i = options.findIndex((o) => o.value === get());

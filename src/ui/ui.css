@@ -386,16 +386,31 @@
 }
 
 .nn-item .value {
+  display: inline-grid;
+  align-items: center;
+  column-gap: 0.3em;
   font-weight: 900;
 }
 
+.nn-item .value > .nn-sizer,
+.nn-item .value > .nn-current {
+  grid-area: 1 / 2;
+  text-align: center;
+}
+
+.nn-item .value > .nn-sizer {
+  visibility: hidden;
+}
+
 .nn-item .value::before {
-  content: '‹ ';
+  grid-area: 1 / 1;
+  content: '‹';
   opacity: 0.6;
 }
 
 .nn-item .value::after {
-  content: ' ›';
+  grid-area: 1 / 3;
+  content: '›';
   opacity: 0.6;
 }
 
