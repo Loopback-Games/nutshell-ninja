@@ -1,6 +1,6 @@
 {
   "name": "nutshell-ninja",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "description": "A 3D side-scrolling ninja squirrel adventure for the browser, built with three.js",
