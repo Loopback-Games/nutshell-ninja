@@ -106,6 +106,7 @@ export class Hud {
   private readonly comboCount = el('b', '');
   private readonly style = el('div', 'nn-style nn-outline');
   private readonly boss = el('div', 'nn-boss nn-outline');
+  private readonly bossName = el('div', '');
   private readonly bossFill = el('div', 'nn-boss-fill');
   private readonly prompt = el('div', 'nn-prompt');
   private last = new Map<string, string | number>();
@@ -140,7 +141,7 @@ export class Hud {
       notch.dataset.phase = String(phase);
       bar.append(notch);
     }
-    this.boss.append(el('div', '', 'Bramble Badger'), bar);
+    this.boss.append(this.bossName, bar);
     this.prompt.setAttribute('role', 'status');
     this.root.append(left, right, this.boss, this.prompt);
   }
@@ -221,6 +222,7 @@ export class Hud {
     const showBoss = boss !== null && !sim.bossDefeated;
     if (this.changed('bossOn', showBoss ? 1 : 0)) {
       this.boss.hidden = !showBoss;
+      this.bossName.textContent = boss?.kind === 'skunk' ? 'Sable the Skunk' : 'Bramble Badger';
       const max = sim.params.bossHealth;
       for (const n of this.boss.querySelectorAll<HTMLElement>('.nn-boss-notch')) {
         const phase = n.dataset.phase === '2' ? 2 : 3;

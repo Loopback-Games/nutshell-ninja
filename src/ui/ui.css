@@ -547,6 +547,11 @@
   justify-content: center;
 }
 
+.nn-results .nn-item {
+  min-inline-size: 12rem;
+  justify-content: center;
+}
+
 @keyframes nn-punch {
   0% {
     transform: scale(1.6);

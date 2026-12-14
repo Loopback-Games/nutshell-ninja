@@ -70,7 +70,8 @@ describe('Ui', () => {
     const { root, ui } = setup();
     ui.showTitle();
     expect(ui.screen).toBe('title');
-    // Start, Difficulty, Settings: two steps down reaches Settings.
+    // Start, Difficulty, Level, Settings.
+    key('keydown', 'ArrowDown');
     key('keydown', 'ArrowDown');
     key('keydown', 'ArrowDown');
     key('keydown', 'Enter');
@@ -91,6 +92,42 @@ describe('Ui', () => {
     key('keydown', 'Enter');
     expect(calls).toContain('start:ninja');
     expect(ui.screen).toBe('playing');
+  });
+
+  it('starts either campaign level from the title without exposing the sandbox', () => {
+    const started: string[] = [];
+    const { ui } = setup({ onStart: (_, level) => started.push(level.id) });
+    for (let i = 0; i < 2; i++) {
+      ui.showTitle();
+      for (const code of [
+        'ArrowDown',
+        'ArrowDown',
+        'ArrowRight',
+        'ArrowUp',
+        'ArrowUp',
+        'Enter',
+      ])
+        key('keydown', code);
+    }
+    expect(started).toEqual(['lantern-lane', 'whispering-oaks']);
+  });
+
+  it('keeps best ranks and scrolls separate between levels', () => {
+    const { ui } = setup();
+    ui.showResults('whispering-oaks', 'Whispering Oaks', RESULTS);
+    ui.showResults('lantern-lane', 'Lantern Lane', {
+      ...RESULTS,
+      rank: 'B',
+      scrollsFound: [false, true, false, true, false],
+    });
+    expect(ui.save.best['whispering-oaks']).toMatchObject({
+      rank: 'A',
+      scrolls: RESULTS.scrollsFound,
+    });
+    expect(ui.save.best['lantern-lane']).toMatchObject({
+      rank: 'B',
+      scrolls: [false, true, false, true, false],
+    });
   });
 
   it('results buttons sit in a row: Left/Right move between them, Up/Down do not', () => {

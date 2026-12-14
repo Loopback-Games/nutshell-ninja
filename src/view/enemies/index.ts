@@ -1,5 +1,8 @@
+import { AlleyCat, Pigeon, Raccoon } from '../../sim/enemies/neighborhood';
+import { NeighborView } from './neighborhood';
 import type { Object3D } from 'three';
 import { Badger } from '../../sim/boss/badger';
+import { Skunk } from '../../sim/boss/skunk';
 import type { Actor } from '../../sim/combat';
 import { Beetle } from '../../sim/enemies/beetle';
 import { Crow } from '../../sim/enemies/crow';
@@ -9,6 +12,7 @@ import { badgerKey, type BadgerView } from './badger';
 import { BeetleView } from './beetle';
 import { CrowView } from './crow';
 import { HornetView } from './hornet';
+import { SkunkView } from './skunk';
 
 interface Tracked {
   root: Object3D;
@@ -27,6 +31,19 @@ function makeView(
   outlines: boolean,
   badger: BadgerView | null,
 ): Omit<Tracked, 'prevX' | 'prevY' | 'currX' | 'currY'> | null {
+  if (a instanceof AlleyCat || a instanceof Raccoon || a instanceof Pigeon) {
+    const v = new NeighborView(a.kind, outlines);
+    return { root: v.root, flash: () => v.flash(), draw: (x, y, dt) => v.update(a, x, y, dt) };
+  }
+  if (a instanceof Skunk) {
+    const v = new SkunkView(outlines);
+    return {
+      root: v.root,
+      linger: true,
+      flash: () => v.flash(),
+      draw: (x, y, dt) => v.update(a, x, y, dt),
+    };
+  }
   if (a instanceof Badger) {
     if (!badger) return null;
     return {

@@ -12,17 +12,22 @@ import type { LevelDef, SectionMood } from '../sim/level';
 import { MOOD_BLEND } from './mood';
 import { FX_LAYER } from './post';
 
-type Atlas = 'valleys' | 'heights';
+type Atlas = 'valleys' | 'heights' | 'shops' | 'canal' | 'roofs' | 'market' | 'courtyard';
 type Section = LevelDef['sections'][number];
 
 // Rows are numbered from the bottom to match texture coordinates.
-const ART: Record<SectionMood, [Atlas, number]> = {
-  meadow: ['valleys', 2],
-  roots: ['heights', 2],
-  canopy: ['heights', 1],
-  creek: ['valleys', 1],
-  gauntlet: ['heights', 0],
-  boss: ['valleys', 0],
+const ART: Record<SectionMood, [key: Atlas, row: number, rows: number]> = {
+  meadow: ['valleys', 2, 3],
+  roots: ['heights', 2, 3],
+  canopy: ['heights', 1, 3],
+  creek: ['valleys', 1, 3],
+  gauntlet: ['heights', 0, 3],
+  boss: ['valleys', 0, 3],
+  shops: ['shops', 0, 1],
+  canal: ['canal', 0, 1],
+  roofs: ['roofs', 0, 1],
+  market: ['market', 0, 1],
+  courtyard: ['courtyard', 0, 1],
 };
 
 /** Crop a panorama to cover the screen. Keep a gutter inside its row even at the
@@ -46,14 +51,15 @@ export class Backdrops {
   readonly root = new Group();
   private readonly views;
 
-  constructor(atlases: Record<Atlas, Texture>, sections: LevelDef['sections']) {
+  constructor(atlases: Partial<Record<Atlas, Texture>>, sections: LevelDef['sections']) {
     this.root.name = 'backdrops';
     const geo = new PlaneGeometry(1, 1);
     this.views = [...sections]
       .sort((a, b) => a.fromX - b.fromX)
       .map((section, i) => {
-        const [key, row] = ART[section.mood];
-        const map = atlases[key].clone();
+        const [key, row, rows] = ART[section.mood];
+        const map = atlases[key]?.clone();
+        if (!map) throw new Error(`Missing panorama for ${section.mood}`);
         map.colorSpace = SRGBColorSpace;
         const img = map.image as { width: number; height: number };
         const mat = new MeshBasicMaterial({
@@ -89,13 +95,14 @@ export class Backdrops {
         mesh.renderOrder = i - sections.length - 10;
         mesh.frustumCulled = false;
         this.root.add(mesh);
-        return { section, row, map, aspect: (3 * img.width) / img.height, mesh };
+        return { section, row, rows, map, aspect: (rows * img.width) / img.height, mesh };
       });
   }
 
   /** The creek shader samples the same panorama and follows its UV transform. */
   get creekVista(): Texture | undefined {
-    return this.views.find((v) => v.section.mood === 'creek')?.map;
+    return this.views.find((v) => v.section.mood === 'creek' || v.section.mood === 'canal')
+      ?.map;
   }
 
   update(cam: PerspectiveCamera): void {
@@ -106,7 +113,7 @@ export class Backdrops {
     this.root.translateZ(-distance);
     this.root.scale.set(height * cam.aspect, height, 1);
     const half = MOOD_BLEND / 2;
-    this.views.forEach(({ section, row, map, aspect, mesh }, i) => {
+    this.views.forEach(({ section, row, rows, map, aspect, mesh }, i) => {
       const next = this.views[i + 1];
       const x = cam.position.x;
       mesh.visible =
@@ -116,8 +123,8 @@ export class Backdrops {
         ? MathUtils.smoothstep(x, section.fromX - half, section.fromX + half)
         : 1;
       const crop = panoramaWindow(section, cam, aspect);
-      map.repeat.set(crop.w, crop.h / 3);
-      map.offset.set(crop.x, (row + crop.y) / 3);
+      map.repeat.set(crop.w, crop.h / rows);
+      map.offset.set(crop.x, (row + crop.y) / rows);
       map.updateMatrix();
     });
   }

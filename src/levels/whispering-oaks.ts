@@ -1,5 +1,6 @@
 import type { Box, Collider } from '../sim/collision';
 import { oneway, solid, type LevelDef, type Vec2 } from '../sim/level';
+import { Rng } from '../sim/rng';
 import { scatterForest, scatterMood } from './scatter';
 
 /**
@@ -15,6 +16,8 @@ const hazard = (
   maxY: number,
 ) => ({ kind: 'hazard', effect, box: { minX, maxX, minY, maxY } }) satisfies Collider;
 
+const tunnel = { left: 66, right: 100, top: 7 };
+
 const colliders: Collider[] = [
   solid(-2, 0, 30, -6), // left wall
   solid(420, 422, 30, -6), // right wall
@@ -29,7 +32,7 @@ const colliders: Collider[] = [
   solid(44, 222, 0, -6),
 
   // Roots 60–130: a low tunnel with a slide-under, then one-ways up out of the roots.
-  solid(66, 100, 7, 2.8),
+  solid(tunnel.left, tunnel.right, tunnel.top, 2.8),
   solid(72, 75, 2.8, 0.7), // slide-under
   oneway(102, 106, 2),
   oneway(108, 112, 4),
@@ -116,6 +119,37 @@ const overlooks: [number, number][] = [
   [322, 332],
   [377, 405],
 ];
+
+/** A hidden garden above the tunnel. Keep the tall plants behind the running lane. */
+function rooftopGarden(): LevelDef['dressing'] {
+  const { left, right, top } = tunnel;
+  const center = (left + right) / 2;
+  const rng = new Rng(8721);
+  const items: LevelDef['dressing'] = [];
+  function plant(kind: string, x: number, z: number, scale: number) {
+    items.push({ kind, x, y: top, z, scale, seed: rng.int(1, 1 << 30) });
+  }
+  plant('cottage', center, -4, 1);
+  // Leave a clearing in front of the cottage and gaps framing the distant lanterns.
+  for (let x = left + 0.8; x < right - 0.6; x += rng.range(0.65, 1.35)) {
+    plant('bush', x, rng.range(-6.5, -5.4), rng.range(0.85, 2.05));
+    if (Math.abs(x - center) > 1.7) {
+      plant('fern', x, rng.range(-4.8, -2.1), rng.range(0.9, 1.65));
+      if (rng.next() < 0.36) plant('rock', x, -4, rng.range(0.5, 1.15));
+    }
+  }
+  for (const dx of [-15, -11, -5.5, -2.1, 2.4, 6.5, 10.8, 15.2]) {
+    const x = center + dx;
+    plant('glowMushroom', x, -1.8, rng.range(1.15, 1.9));
+    plant('mushroom', x + 0.5, -1.6, rng.range(0.9, 1.45));
+    if (Math.abs(dx) > 4) plant('bigMushroom', x - 0.46, -3.5, rng.range(1.25, 2.5));
+  }
+  for (let x = left + 0.4; x < right - 0.3; x += rng.range(0.45, 1.3)) {
+    plant('flower', x, rng.range(-1.55, -1), rng.range(0.6, 1.15));
+    plant('grassTuft', x, rng.range(1, 1.35), rng.range(0.38, 0.68));
+  }
+  return items;
+}
 
 export const whisperingOaks: LevelDef = {
   id: 'whispering-oaks',
@@ -300,17 +334,19 @@ export const whisperingOaks: LevelDef = {
   ],
   sections,
   arena: { minX: 376, maxX: 406, minY: 0, maxY: 14 },
-  dressing: sections.flatMap((s, i) => [
-    ...scatterMood(colliders, s, 200 + i),
-    ...scatterForest(colliders, {
-      fromX: s.fromX,
-      toX: s.toX,
-      seed: 100 + i,
-      density: DENSITY[s.mood] ?? 1,
-    }).filter(
-      (item) =>
-        item.kind !== 'tree' ||
-        !overlooks.some(([left, right]) => item.x > left && item.x < right),
-    ),
-  ]),
+  dressing: sections
+    .flatMap((s, i) => [
+      ...scatterMood(colliders, s, 200 + i),
+      ...scatterForest(colliders, {
+        fromX: s.fromX,
+        toX: s.toX,
+        seed: 100 + i,
+        density: DENSITY[s.mood] ?? 1,
+      }).filter(
+        (item) =>
+          item.kind !== 'tree' ||
+          !overlooks.some(([left, right]) => item.x > left && item.x < right),
+      ),
+    ])
+    .concat(rooftopGarden()),
 };

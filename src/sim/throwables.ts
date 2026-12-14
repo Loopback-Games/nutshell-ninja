@@ -15,6 +15,7 @@ export type DropKind = AmmoKind | 'acorn';
 export const PROJECTILE_KINDS = [
   'shuriken',
   'stinger',
+  'persimmon',
   'chestnut',
   'pinecone',
   'puffball',
@@ -85,6 +86,7 @@ const ROLL_FRICTION = 8;
 const RADIUS: Readonly<Record<ProjectileKind, number>> = {
   shuriken: 0.12,
   stinger: 0.1,
+  persimmon: 0.15,
   chestnut: 0.16,
   pinecone: 0.18,
   puffball: 0.2,
@@ -285,7 +287,7 @@ export class Projectile {
             ? PUFFBALL_FUSE
             : kind === 'bomblet'
               ? BOMBLET.fuse
-              : kind === 'stinger'
+              : kind === 'stinger' || kind === 'persimmon'
                 ? STINGER.lifeTicks
                 : SHURIKEN.lifeTicks;
   }
@@ -309,11 +311,11 @@ export class Projectile {
   }
 
   /**
-   * The hitbox of a straight-flying projectile; bombs hurt by exploding instead. It is live
+   * The hitbox of a direct hit; bombs hurt by exploding instead. It is live
    * from `tick` on, so a parry has to be timed against its arrival, not its launch.
    */
   attack(tick: number): Attack | null {
-    if (!this.straight || this.removed) return null;
+    if ((!this.straight && this.kind !== 'persimmon') || this.removed) return null;
     const dir = this.body.vx >= 0 ? 1 : -1;
     return {
       ownerId: this.team === 'player' ? 0 : this.ownerId,
@@ -335,8 +337,9 @@ export class Projectile {
     this.age++;
     this.fuse--;
     const b = this.body;
-    if (this.straight) {
-      if (flyStep(b, 0, sim.world) !== 'none') {
+    if (this.straight || this.kind === 'persimmon') {
+      const gravity = this.kind === 'persimmon' && this.team === 'enemy' ? BOMB_GRAVITY : 0;
+      if (flyStep(b, gravity, sim.world) !== 'none') {
         this.removed = true;
         sim.emit('stick', b.x, b.y + b.halfW, { kind: this.kind });
       } else if (this.fuse <= 0) {

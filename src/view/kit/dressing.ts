@@ -13,6 +13,7 @@ import {
 import type { LevelDef } from '../../sim/level';
 import { Rng } from '../../sim/rng';
 import { makeBramble } from './bramble';
+import { MushroomCottage } from './cottage';
 import {
   floraGeometry,
   floraMaterial,
@@ -35,6 +36,14 @@ function isFlora(kind: string): kind is FloraKind {
   return (FLORA as readonly string[]).includes(kind);
 }
 
+class Dressing extends Group {
+  readonly cottages: MushroomCottage[] = [];
+
+  update(x: number, y: number, dt: number) {
+    for (const cottage of this.cottages) cottage.update(x, y, dt);
+  }
+}
+
 /**
  * Scenery from level data. Small repeated kinds (flora, rocks) become one InstancedMesh per kind
  * with per-instance rotation, scale and tint; trees, logs and big mushrooms are built one by one.
@@ -43,8 +52,8 @@ export function buildDressing(
   items: LevelDef['dressing'],
   rng: Rng,
   sections: LevelDef['sections'] = [],
-): Object3D {
-  const root = new Group();
+): Dressing {
+  const root = new Dressing();
   root.name = 'dressing';
   const autumn = (x: number) =>
     sections.some((s) => s.mood === 'gauntlet' && x >= s.fromX && x < s.toX);
@@ -86,6 +95,10 @@ export function buildDressing(
           lean: r.range(-0.27, 0.27),
           autumn: autumn(it.x),
         });
+      } else if (kind === 'cottage') {
+        const cottage = new MushroomCottage();
+        root.cottages.push(cottage);
+        obj = cottage;
       } else if (kind === 'log') {
         const radius = 0.32 * it.scale;
         obj = makeLog(r, 3 * it.scale, radius);
@@ -103,7 +116,7 @@ export function buildDressing(
         continue;
       }
       obj.position.set(it.x, it.y, it.z);
-      if (kind !== 'tree') obj.rotation.y = r.range(-0.4, 0.4);
+      if (kind !== 'tree' && kind !== 'cottage') obj.rotation.y = r.range(-0.4, 0.4);
       obj.userData.kind = kind;
       root.add(obj);
     }

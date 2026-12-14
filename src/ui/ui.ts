@@ -1,4 +1,6 @@
 import { buttonDown } from '../input/gamepad';
+import { CAMPAIGN, levelById } from '../levels';
+import type { LevelDef } from '../sim/level';
 import './ui.css';
 import type { Difficulty } from '../sim/difficulty';
 import type { RunResults } from '../sim/results';
@@ -14,7 +16,8 @@ export interface UiHooks {
   input: { rebaseline(): void };
   storage: Storage;
   getPads: () => readonly (Gamepad | null)[];
-  onStart: (difficulty: Difficulty) => void;
+  initialLevel?: LevelDef;
+  onStart: (difficulty: Difficulty, level: LevelDef) => void;
   onRestartCheckpoint: () => void;
   onQuitToTitle: () => void;
   onReplay: () => void;
@@ -65,6 +68,7 @@ export class Ui {
   save: SaveData;
   private menu: Menu | null = null;
   private selected = 0;
+  private level: LevelDef;
   private settingsReturn: 'title' | 'paused' = 'title';
   private padHeld = new Set<Nav>();
   private readonly layer: HTMLElement;
@@ -89,6 +93,7 @@ export class Ui {
     private readonly hooks: UiHooks,
   ) {
     this.save = loadSave(hooks.storage);
+    this.level = hooks.initialLevel ?? CAMPAIGN[0];
     root.classList.add('nn-ui');
     this.layer = document.createElement('div');
     root.append(this.hud.root, this.layer);
@@ -108,10 +113,16 @@ export class Ui {
   showTitle(): void {
     this.screen = 'title';
     this.hud.root.hidden = true;
+    const levels = CAMPAIGN.includes(this.level) ? CAMPAIGN : [...CAMPAIGN, this.level];
     this.open(
       buildTitle(this.hooks.titleArt ?? `${import.meta.env.BASE_URL}ui/title.jpg`, {
+        levels: levels.map(({ id, name }) => ({ value: id, label: name })),
+        getLevel: () => this.level.id,
+        setLevel: (id) => {
+          this.level = levelById(id);
+        },
         start: () => {
-          this.hooks.onStart(this.settings.difficulty);
+          this.hooks.onStart(this.settings.difficulty, this.level);
           this.play();
         },
         getDifficulty: () => this.settings.difficulty,
@@ -148,7 +159,12 @@ export class Ui {
     );
   }
 
-  showResults(levelId: string, levelName: string, r: RunResults): void {
+  showResults(
+    levelId: string,
+    levelName: string,
+    r: RunResults,
+    difficulty = this.settings.difficulty,
+  ): void {
     const prev = this.save.best[levelId];
     const ranks = 'DCBAS';
     const better =
@@ -162,8 +178,17 @@ export class Ui {
     writeSave(this.hooks.storage, this.save);
     this.screen = 'results';
     this.hud.root.hidden = true;
+    const index = CAMPAIGN.findIndex((level) => level.id === levelId);
+    const next = index >= 0 ? CAMPAIGN[index + 1] : undefined;
     this.open(
       buildResults(levelName, r, better && prev !== undefined, {
+        next: next
+          ? () => {
+              this.level = next;
+              this.hooks.onStart(difficulty, next);
+              this.play();
+            }
+          : undefined,
         replay: () => {
           this.hooks.onReplay();
           this.play();

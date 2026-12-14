@@ -1,3 +1,4 @@
+import { persimmon } from './enemies/neighborhood';
 import {
   AdditiveBlending,
   type BufferGeometry,
@@ -315,6 +316,8 @@ export class Models {
         s.scale.setScalar(1.4);
         return s;
       }
+      case 'persimmon':
+        return persimmon();
       case 'stinger':
         return this.stinger();
       case 'chestnut':

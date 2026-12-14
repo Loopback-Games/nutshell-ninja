@@ -110,13 +110,16 @@ export const DIFFICULTY_OPTIONS: ReadonlyArray<{ value: Difficulty; label: strin
 export const DIFFICULTY_NOTES: Readonly<Record<Difficulty, string>> = {
   story: 'Extra acorns of health, gentler foes, and combos on a held button.',
   normal: 'The adventure as intended.',
-  ninja: 'Fierce foes, fewer acorns, and a badger who only flinches at parries.',
+  ninja: 'Fierce foes, fewer acorns, and bosses that reward precise parries.',
 };
 
 export function buildTitle(
   artUrl: string,
   hooks: {
     start: () => void;
+    levels: ReadonlyArray<{ value: string; label: string }>;
+    getLevel: () => string;
+    setLevel: (id: string) => void;
     getDifficulty: () => Difficulty;
     setDifficulty: (d: Difficulty) => void;
     settings: () => void;
@@ -142,7 +145,13 @@ export function buildTitle(
     note.textContent = DIFFICULTY_NOTES[d];
   });
   note.textContent = DIFFICULTY_NOTES[hooks.getDifficulty()];
-  const items = [action('Start', hooks.start), difficulty, action('Settings', hooks.settings)];
+  const level = cycler('Level', hooks.levels, hooks.getLevel, hooks.setLevel);
+  const items = [
+    action('Start', hooks.start),
+    difficulty,
+    level,
+    action('Settings', hooks.settings),
+  ];
   col.append(logo, menuList(items), note);
   root.append(col);
   return { el: root, items };
@@ -209,7 +218,7 @@ export function buildResults(
   levelName: string,
   r: RunResults,
   newBest: boolean,
-  hooks: { replay: () => void; title: () => void },
+  hooks: { next: (() => void) | undefined; replay: () => void; title: () => void },
 ): Menu {
   const root = el('section', 'nn-screen nn-dim');
   root.dataset.screen = 'results';
@@ -250,6 +259,7 @@ export function buildResults(
     ]),
   );
   const items = [action('Replay Level', hooks.replay), action('Title', hooks.title)];
+  if (hooks.next) items.unshift(action('Next Level', hooks.next));
   grid.append(rank, groups);
   if (newBest) grid.append(el('p', 'nn-new-best nn-outline', 'New best!'));
   grid.append(menuList(items));
