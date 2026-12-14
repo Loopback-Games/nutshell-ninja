@@ -62,6 +62,10 @@ test('boss replay reaches results and continues into Lantern Lane', async ({ pag
     const sim = window.__nn?.sim;
     if (sim) sim.player.body.x = 284;
   });
+  // Entering the courtyard can take several frames on software rendering.
+  await page.waitForFunction(() => window.__nn?.sim.boss?.kind === 'skunk', null, {
+    timeout: 30_000,
+  });
   await expect(page.getByText('Sable the Skunk')).toBeVisible();
   await page.evaluate(() => {
     const boss = window.__nn?.sim.boss;
