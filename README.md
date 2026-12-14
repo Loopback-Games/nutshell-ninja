@@ -65,8 +65,10 @@ a fresh kit on the same difficulty. Each level keeps its own records and scroll 
 Whispering Oaks runs from a sunny meadow tutorial through root tunnels, a canopy climb, a creek of
 floating logs and a beetle gauntlet to the Bramble Badger's clearing.
 
-Lantern Lane climbs over tiled shops, crosses a canal and winds through a night market to
-the bell tower. Watch Sable the Skunk's tail. When the stripe lights up, jump the spray.
+Lantern Lane takes Hazel from sunlit shops across a canal, over the rooftops at sunset,
+and through a night market to the moonlit bell tower. Watch for alley cats crouching
+before a pounce and pigeons fluttering before a dive. Parry a raccoon's persimmon to
+send it back. When the stripe on Sable the Skunk's tail lights up, jump the spray.
 In the second phase she turns to spray the other way too. Parry her pounce to earn a
 double-damage opening.
 

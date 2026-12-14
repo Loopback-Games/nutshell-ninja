@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { lanternLane } from '../../src/levels/lantern-lane';
 import { whisperingOaks } from '../../src/levels/whispering-oaks';
 
 /** Collects console errors and page errors, so a test can assert a clean run. */
@@ -61,6 +62,10 @@ test('boss replay reaches results and continues into Lantern Lane', async ({ pag
     const sim = window.__nn?.sim;
     if (sim) sim.player.body.x = 284;
   });
+  // Entering the courtyard can take several frames on software rendering.
+  await page.waitForFunction(() => window.__nn?.sim.boss?.kind === 'skunk', null, {
+    timeout: 30_000,
+  });
   await expect(page.getByText('Sable the Skunk')).toBeVisible();
   await page.evaluate(() => {
     const boss = window.__nn?.sim.boss;
@@ -100,26 +105,34 @@ test('gamepad stub moves player', async ({ page }) => {
   expect(x1).toBeGreaterThan(x0 + 1);
 });
 
-test('screenshots', async ({ page }) => {
-  const errors = watchErrors(page);
-  await ready(page, '/?start&quality=low');
-  // One standing spot per section: the first route point inside it.
-  for (const section of whisperingOaks.sections) {
-    const spot = whisperingOaks.route
-      .map((e) => e.to)
-      .find((p) => p.x >= section.fromX + 4 && p.x < section.toX);
-    if (!spot) continue;
-    await page.evaluate(({ x, y }) => {
-      const sim = window.__nn?.sim;
-      if (!sim) return;
-      sim.player.body.x = x;
-      sim.player.body.y = y;
-      sim.player.body.vx = 0;
-      sim.player.body.vy = 0;
-      sim.player.health = sim.player.maxHealth;
-    }, spot);
-    await page.waitForTimeout(1200);
-    await page.screenshot({ path: `screenshots/e2e-${section.id}.png` });
+test.describe('section screenshots', () => {
+  // Two simultaneous SwiftShader captures can exhaust the CI runner's CPU budget.
+  test.describe.configure({ mode: 'default' });
+  for (const level of [whisperingOaks, lanternLane]) {
+    test(level.name, async ({ page }) => {
+      const errors = watchErrors(page);
+      await ready(page, `/?start&level=${level.id}&quality=low`);
+      // Frame the canal past the checkpoint and the courtyard inside the gates.
+      const offset = level === lanternLane ? 12 : 4;
+      for (const section of level.sections) {
+        const spot = level.route
+          .map((e) => e.to)
+          .find((p) => p.x >= section.fromX + offset && p.x < section.toX);
+        if (!spot) throw new Error(`Missing screenshot position for ${section.id}`);
+        await page.evaluate(({ x, y }) => {
+          const sim = window.__nn?.sim;
+          if (!sim) return;
+          sim.player.body.x = x;
+          sim.player.body.y = y;
+          sim.player.body.vx = 0;
+          sim.player.body.vy = 0;
+          sim.player.health = sim.player.maxHealth;
+        }, spot);
+        await page.waitForTimeout(1200);
+        expect(await page.evaluate(() => window.__nn?.scene)).toBe(section.id);
+        await page.screenshot({ path: `screenshots/e2e-${section.id}.png` });
+      }
+      expect(errors).toEqual([]);
+    });
   }
-  expect(errors).toEqual([]);
 });

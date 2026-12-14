@@ -240,11 +240,15 @@ async function boot(): Promise<void> {
     const water: unknown = ground.userData.water;
     if (water instanceof MeshStandardMaterial) {
       water.envMap = environment;
-      water.envMapIntensity = 0.8;
+      water.envMapIntensity = neighborhood ? 0.31 : 0.8;
     }
     const dressing = buildDressing(level.dressing, new Rng(1), level.sections);
+    const petals = neighborhood
+      ? new Particles('petals', Math.round(104 * quality.particleMul), 83)
+      : null;
+    if (petals) root.add(petals.object);
     root.add(ground, shade, feet, dressing, backdrops.root);
-    return { root, backdrops, dressing, feet, water };
+    return { root, backdrops, dressing, feet, water, petals };
   }
   // Build scenery only on the first visit. Reuse it across replays and level changes.
   let world = buildWorld(level);
@@ -278,7 +282,9 @@ async function boot(): Promise<void> {
   // Everything that belongs to one run lives in one group, rebuilt on Start, Replay or Quit.
   let runGroup = new Group();
   let enemies = new EnemyViews(runGroup, quality.outlines, badger);
-  let arenaView = level.arena ? new ArenaView(runGroup, level.arena) : null;
+  let arenaView = level.arena
+    ? new ArenaView(runGroup, level.arena, level === lanternLane)
+    : null;
   let throwables = new ThrowablesView(runGroup);
   let pickups = new PickupsView(runGroup, sim);
   scene.add(runGroup);
@@ -362,7 +368,9 @@ async function boot(): Promise<void> {
     recorder = recording ? new ReplayRecorder({ seed: 1, level: level.id, difficulty }) : null;
     runGroup = new Group();
     enemies = new EnemyViews(runGroup, quality.outlines, badger);
-    arenaView = level.arena ? new ArenaView(runGroup, level.arena) : null;
+    arenaView = level.arena
+      ? new ArenaView(runGroup, level.arena, level === lanternLane)
+      : null;
     throwables = new ThrowablesView(runGroup);
     pickups = new PickupsView(runGroup, sim);
     scene.add(runGroup);
@@ -479,6 +487,7 @@ async function boot(): Promise<void> {
       followGodRays(rays, camera.position.x, camera.position.y);
       breezeTime.value += frameDt;
       for (const pt of particles) pt.update(frameDt, camera);
+      world.petals?.update(frameDt, camera);
       enemies.render(
         sim,
         alpha,

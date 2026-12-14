@@ -96,10 +96,13 @@ export function heightShade(g: BufferGeometry, minY: number, maxY: number, dark 
   }
 }
 
-/** Merges kit parts into one non-indexed position/normal/color geometry. */
-export function mergeParts(parts: BufferGeometry[]): BufferGeometry {
+/** Merges position/normal/color geometry. Large static batches can keep shared vertices.
+ * The indexed path consumes the input parts, including their unused attributes. */
+export function mergeParts(parts: BufferGeometry[], { indexed = false } = {}): BufferGeometry {
   const prepared = parts.map((p) => {
-    const g = p.index ? p.toNonIndexed() : p;
+    const g = p.index && !indexed ? p.toNonIndexed() : p;
+    if (indexed && !g.index)
+      g.setIndex(Array.from({ length: g.getAttribute('position').count }, (_, i) => i));
     for (const name of Object.keys(g.attributes)) {
       if (name !== 'position' && name !== 'normal' && name !== 'color') g.deleteAttribute(name);
     }

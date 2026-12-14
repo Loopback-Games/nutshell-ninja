@@ -1,3 +1,4 @@
+import { moveBody } from '../body';
 import type { Attack } from '../combat';
 import { DT } from '../loop';
 import type { Sim } from '../sim';
@@ -153,6 +154,7 @@ export class Pigeon extends Enemy {
         b.vy = (speed * y) / dist;
       }
     }
-    this.move(sim);
+    // A dive can finish above another balcony. Descend through it on the way home.
+    moveBody(b, sim.world, DT, { dropThrough: this.state === 'return' });
   }
 }

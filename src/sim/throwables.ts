@@ -255,7 +255,7 @@ export function explode(
   sim.emit('explode', c.x, c.y, { kind: source.kind, radius: r });
 }
 
-/** A thrown object: shurikens and stingers fly straight; bombs arc, bounce and go off. */
+/** Direct hits can be parried. Bombs arc, bounce and go off. */
 export class Projectile {
   readonly body: Body;
   fuse: number;
@@ -277,7 +277,7 @@ export class Projectile {
     vy: number,
   ) {
     this.body = makeBody(kind, x, y, vx, vy);
-    this.damage = kind === 'stinger' ? STINGER.damage : SHURIKEN.damage;
+    this.damage = kind === 'stinger' || kind === 'persimmon' ? STINGER.damage : SHURIKEN.damage;
     this.fuse =
       kind === 'chestnut'
         ? CHESTNUT.fuse
@@ -292,8 +292,8 @@ export class Projectile {
                 : SHURIKEN.lifeTicks;
   }
 
-  get straight(): boolean {
-    return this.kind === 'shuriken' || this.kind === 'stinger';
+  private get directHit(): boolean {
+    return this.kind === 'shuriken' || this.kind === 'stinger' || this.kind === 'persimmon';
   }
 
   /** Sends a parried projectile back at `to` on the player's team. */
@@ -315,7 +315,7 @@ export class Projectile {
    * from `tick` on, so a parry has to be timed against its arrival, not its launch.
    */
   attack(tick: number): Attack | null {
-    if ((!this.straight && this.kind !== 'persimmon') || this.removed) return null;
+    if (!this.directHit || this.removed) return null;
     const dir = this.body.vx >= 0 ? 1 : -1;
     return {
       ownerId: this.team === 'player' ? 0 : this.ownerId,
@@ -337,7 +337,7 @@ export class Projectile {
     this.age++;
     this.fuse--;
     const b = this.body;
-    if (this.straight || this.kind === 'persimmon') {
+    if (this.directHit) {
       const gravity = this.kind === 'persimmon' && this.team === 'enemy' ? BOMB_GRAVITY : 0;
       if (flyStep(b, gravity, sim.world) !== 'none') {
         this.removed = true;
