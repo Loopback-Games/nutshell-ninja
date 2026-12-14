@@ -1,7 +1,7 @@
 import { AnimationClip, PerspectiveCamera, Vector3, VectorKeyframeTrack } from 'three';
 import { describe, expect, it } from 'vitest';
-import { stripRootMotion } from '../src/view/character';
-import { animForPlayer, spinFor } from '../src/view/anim-select';
+import { reverseClip, stripRootMotion } from '../src/view/character';
+import { animForPlayer, spinFor, weaponCueFor } from '../src/view/anim-select';
 import { SideCamera } from '../src/view/camera';
 import { MOVES } from '../src/sim/moves';
 import { Player } from '../src/sim/player';
@@ -34,6 +34,19 @@ describe('stripRootMotion', () => {
     for (let i = 1; i < v.length; i += 3) expect(v[i]).toBeCloseTo(0.41, 6);
     expect(out.tracks.find((t) => t.name === 'mixamorigSpine.position')!.values[3]).toBe(1);
     expect(src.tracks[0]!.values[3]).toBe(1);
+  });
+});
+
+describe('reverseClip', () => {
+  it('mirrors key times and plays the values backwards, leaving the source alone', () => {
+    const src = movingHipsClip();
+    const out = reverseClip(src);
+    const hips = out.tracks.find((t) => t.name === 'mixamorigHips.position');
+    expect(Array.from(hips?.times ?? [])).toEqual([0, 0.5, 1]);
+    expect(Array.from(hips?.values ?? [])).toEqual(
+      [2, 0.45, 4, 1, 0.5, 2, 0, 0.4, 0].map((n) => expect.closeTo(n, 6)),
+    );
+    expect(src.tracks[0]?.values[0]).toBe(0);
   });
 });
 
@@ -223,5 +236,26 @@ describe('SideCamera', () => {
     expect(cam.position.y).toBeCloseTo(y0, 3);
     for (let i = 0; i < 300; i++) side.follow({ x: 0, y: 4 }, 1, 0, 1 / 60);
     expect(cam.position.y).toBeGreaterThan(y0 + 2.5);
+  });
+});
+
+describe('weaponCueFor', () => {
+  it('trails weapon moves, not kicks, and thrusts only on the finisher', () => {
+    const p = new Player(0, 0);
+    expect(weaponCueFor(p)).toEqual({ swinging: false, thrust: 0 });
+    p.state = 'attack';
+    for (const [name, swinging, thrust] of [
+      ['light1', true, 0],
+      ['light2', true, 0],
+      ['light3', true, 1],
+      ['air1', true, 0],
+      ['heavy', true, 0],
+      ['kick', false, 0],
+      ['roundhouse', false, 0],
+      ['airKick', false, 0],
+    ] as const) {
+      p.move = MOVES.katana[name];
+      expect(weaponCueFor(p), name).toEqual({ swinging, thrust });
+    }
   });
 });

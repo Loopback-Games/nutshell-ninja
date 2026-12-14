@@ -39,6 +39,26 @@ export function stripRootMotion(
   return out;
 }
 
+/** A copy of `clip` that plays backwards: key times mirrored, keys in reverse order. */
+export function reverseClip(clip: AnimationClip): AnimationClip {
+  const out = clip.clone();
+  const d = out.duration;
+  for (const track of out.tracks) {
+    const n = track.times.length;
+    const size = track.getValueSize();
+    const times = new Float32Array(n);
+    const values = new Float32Array(track.values.length);
+    for (let i = 0; i < n; i++) {
+      const j = n - 1 - i;
+      times[i] = d - (track.times[j] ?? 0);
+      values.set(track.values.subarray(j * size, (j + 1) * size), i * size);
+    }
+    track.times = times;
+    track.values = values;
+  }
+  return out;
+}
+
 const SUBCLIP_FPS = 1000;
 const TURN_RATE = 14; // rad/s-ish damping toward the facing yaw (≈6 frames)
 
@@ -83,7 +103,7 @@ export class CharacterView<K extends string = AnimKey> {
         Math.round(r.to * SUBCLIP_FPS),
         SUBCLIP_FPS,
       );
-      const clip = stripRootMotion(sub, rest, r.pin ?? 'xz');
+      const clip = stripRootMotion(r.reverse ? reverseClip(sub) : sub, rest, r.pin ?? 'xz');
       // The procedural tail owns rotation, including during crossfades.
       clip.tracks = clip.tracks.filter((t) => !/^tail_0[1-5]\.quaternion$/.test(t.name));
       const action = this.mixer.clipAction(clip);

@@ -1,6 +1,7 @@
 import {
   MathUtils,
   BackSide,
+  Bone,
   BufferAttribute,
   Color,
   Fog,
@@ -27,9 +28,10 @@ import { Rng } from './sim/rng';
 import { TUNING } from './sim/tuning';
 import { Sim } from './sim/sim';
 import { AMMO_KINDS, PROJECTILE_KINDS } from './sim/throwables';
-import { animForPlayer, spinFor, type PlayerCue } from './view/anim-select';
+import { animForPlayer, spinFor, weaponCueFor, type PlayerCue } from './view/anim-select';
 import { SideCamera } from './view/camera';
 import { CharacterView } from './view/character';
+import { HeldWeapons } from './view/weapons';
 import { Backdrops } from './view/backdrops';
 import { EnemyViews } from './view/enemies';
 import { BeetleView } from './view/enemies/beetle';
@@ -262,6 +264,14 @@ async function boot(): Promise<void> {
   gltf.scene.position.y += 0.045;
   stylizeTree(hazel.root, { rimStrength: 0.32, rimPower: 2.3, rimColor: new Color('#ffe2b8') });
   scene.add(hazel.root);
+  const rightHand = gltf.scene.getObjectByName('mixamorigRightHand');
+  if (!(rightHand instanceof Bone)) throw new Error('hazel.glb has no right hand bone');
+  const held = new HeldWeapons(
+    rightHand,
+    gltf.scene.getObjectByName('mixamorigRightForeArm') ?? null,
+  );
+  stylizeTree(held.grip, { rimStrength: 0.32, rimPower: 2.3, rimColor: new Color('#ffe2b8') });
+  scene.add(held.trail);
 
   const badger = await loadBadgerView(quality.outlines);
   const fx = new Fx(scene, quality.particleMul);
@@ -577,7 +587,13 @@ async function boot(): Promise<void> {
     loop.advance(live && !(fastReplay && replayer) ? frameDt : 0);
     ui.updateHud(sim, input.lastDevice);
     // Impact freeze and menus hold the pose too.
-    hazel.update(sim.hitstop > 0 || !live ? 0 : frameDt);
+    const poseDt = sim.hitstop > 0 || !live ? 0 : frameDt;
+    hazel.update(poseDt);
+    held.show(sim.player.weapon);
+    const cue = weaponCueFor(sim.player);
+    held.swinging = live && cue.swinging;
+    held.thrust = cue.thrust;
+    held.update(poseDt);
     fx.update(frameDt);
     post.render();
     perf?.push(frameDt * 1000);

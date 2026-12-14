@@ -42,6 +42,8 @@ export interface ClipRange {
   to: number;
   loop: boolean;
   pin?: 'xz' | 'xyz';
+  /** Play the slice backwards: an overhead down-cut becomes a rising cut. */
+  reverse?: boolean;
 }
 
 // One stride, cut at matching shoulder and leg rotations (frames 11 and 26 at 24 fps).
@@ -61,16 +63,19 @@ export const HAZEL_CLIPS: Record<AnimKey, ClipRange> = {
   // The lateral cartwheel keeps the tail clear of the floor. Save the forward roll for airtime.
   dodge: { clip: 'flip', from: 1.3, to: 3.21, loop: false },
   slide: { clip: 'dive', from: 2.08, to: 2.17, loop: false },
-  light1: { clip: 'box_01', from: 0.3, to: 0.95, loop: false },
-  light2: { clip: 'box_03', from: 0.4, to: 1.05, loop: false },
-  light3: { clip: 'box_02', from: 2.15, to: 2.75, loop: false },
+  // X is the weapon string. The slash clip has the only right-handed sword cut, so the second
+  // cut is the same stroke played backwards, and the finisher is a right straight turned into a
+  // thrust (HeldWeapons lines the blade up with the forearm for it).
+  light1: { clip: 'slash', from: 1.8, to: 2.5, loop: false },
+  light2: { clip: 'slash', from: 1.95, to: 2.5, loop: false, reverse: true },
+  light3: { clip: 'box_02', from: 1.9, to: 2.75, loop: false },
   kick: { clip: 'front_kick_01', from: 0.35, to: 1.25, loop: false },
   // The view turns her a full circle over this, so the second kick reads as a spin.
   roundhouse: { clip: 'front_kick_02', from: 0.6, to: 1.3, loop: false },
   heavy: { clip: 'slash', from: 1.55, to: 2.75, loop: false },
   launcher: { clip: 'front_kick_02', from: 0.6, to: 1.3, loop: false },
-  air1: { clip: 'box_01', from: 0.35, to: 0.85, loop: false, pin: 'xyz' },
-  air2: { clip: 'box_03', from: 0.4, to: 1.05, loop: false, pin: 'xyz' },
+  air1: { clip: 'slash', from: 1.8, to: 2.5, loop: false, pin: 'xyz' },
+  air2: { clip: 'slash', from: 1.95, to: 2.5, loop: false, pin: 'xyz', reverse: true },
   airKick: { clip: 'front_kick_01', from: 0.35, to: 1.25, loop: false, pin: 'xyz' },
   slam: { clip: 'chop', from: 1.7, to: 2.7, loop: false },
   dash: { clip: 'slash', from: 1.8, to: 2.6, loop: false },

@@ -54,7 +54,7 @@ describe('Y kicks', () => {
     ]);
   });
 
-  it('a punch string can end in a kick', () => {
+  it('a weapon string can end in a kick', () => {
     const { sim, pad } = setup();
     const seen = movesFrom(pad, sim, 120, (t) =>
       t === 0 ? ['light'] : t === 20 ? ['heavy'] : [],
@@ -91,13 +91,13 @@ describe('Y kicks', () => {
     expect(drop).toEqual(['slam']);
   });
 
-  it('X, X in the air throws two punches, not a kick', () => {
+  it('X, X in the air swings the weapon twice, not a kick', () => {
     const { sim, pad } = setup();
     const seen = movesFrom(pad, sim, 60, (t) =>
       t < 4 ? ['jump'] : t === 8 || t === 22 ? ['light'] : [],
     );
     expect(seen).toEqual(['air1', 'air2']);
-    expect(HAZEL_CLIPS.air2.clip).toMatch(/^box_/);
+    expect(HAZEL_CLIPS.air2.clip).toBe('slash');
     expect(HAZEL_CLIPS.airKick.clip).toMatch(/kick/);
   });
 });
