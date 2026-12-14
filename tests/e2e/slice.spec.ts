@@ -101,30 +101,34 @@ test('gamepad stub moves player', async ({ page }) => {
   expect(x1).toBeGreaterThan(x0 + 1);
 });
 
-for (const level of [whisperingOaks, lanternLane]) {
-  test(`${level.name} section screenshots`, async ({ page }) => {
-    const errors = watchErrors(page);
-    await ready(page, `/?start&level=${level.id}&quality=low`);
-    // Frame the canal past the checkpoint and the courtyard inside the gates.
-    const offset = level === lanternLane ? 12 : 4;
-    for (const section of level.sections) {
-      const spot = level.route
-        .map((e) => e.to)
-        .find((p) => p.x >= section.fromX + offset && p.x < section.toX);
-      if (!spot) throw new Error(`Missing screenshot position for ${section.id}`);
-      await page.evaluate(({ x, y }) => {
-        const sim = window.__nn?.sim;
-        if (!sim) return;
-        sim.player.body.x = x;
-        sim.player.body.y = y;
-        sim.player.body.vx = 0;
-        sim.player.body.vy = 0;
-        sim.player.health = sim.player.maxHealth;
-      }, spot);
-      await page.waitForTimeout(1200);
-      expect(await page.evaluate(() => window.__nn?.scene)).toBe(section.id);
-      await page.screenshot({ path: `screenshots/e2e-${section.id}.png` });
-    }
-    expect(errors).toEqual([]);
-  });
-}
+test.describe('section screenshots', () => {
+  // Two simultaneous SwiftShader captures can exhaust the CI runner's CPU budget.
+  test.describe.configure({ mode: 'default' });
+  for (const level of [whisperingOaks, lanternLane]) {
+    test(level.name, async ({ page }) => {
+      const errors = watchErrors(page);
+      await ready(page, `/?start&level=${level.id}&quality=low`);
+      // Frame the canal past the checkpoint and the courtyard inside the gates.
+      const offset = level === lanternLane ? 12 : 4;
+      for (const section of level.sections) {
+        const spot = level.route
+          .map((e) => e.to)
+          .find((p) => p.x >= section.fromX + offset && p.x < section.toX);
+        if (!spot) throw new Error(`Missing screenshot position for ${section.id}`);
+        await page.evaluate(({ x, y }) => {
+          const sim = window.__nn?.sim;
+          if (!sim) return;
+          sim.player.body.x = x;
+          sim.player.body.y = y;
+          sim.player.body.vx = 0;
+          sim.player.body.vy = 0;
+          sim.player.health = sim.player.maxHealth;
+        }, spot);
+        await page.waitForTimeout(1200);
+        expect(await page.evaluate(() => window.__nn?.scene)).toBe(section.id);
+        await page.screenshot({ path: `screenshots/e2e-${section.id}.png` });
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+});
