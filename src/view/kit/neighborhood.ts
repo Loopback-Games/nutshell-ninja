@@ -1,4 +1,5 @@
 import {
+  AdditiveBlending,
   BoxGeometry,
   CatmullRomCurve3,
   Color,
@@ -9,6 +10,8 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
   SphereGeometry,
   TubeGeometry,
   Vector2,
@@ -18,20 +21,65 @@ import {
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { LevelDef } from '../../sim/level';
 import { Rng } from '../../sim/rng';
+import { taperTube } from '../enemies/toon';
+import { applyStylized } from '../materials';
+import { FX_LAYER } from '../post';
 import { contactShadow } from './shade';
-import { heightShade, kitMaterial, mergeParts, paint } from './shared';
+import { heightShade, kitTexture, mergeParts, paint } from './shared';
 
 const beam = '#632e29';
 const red = '#c14329';
 const gold = '#ffa84b';
 const tile = '#355575';
 
+/** Project grain across the whole block so the pattern doesn't restart at every joint. */
+function streetMaterial(paved: boolean) {
+  const mat = new MeshStandardMaterial({ vertexColors: true, roughness: paved ? 0.64 : 0.72 });
+  const texture = kitTexture(paved ? 'stone' : 'oak');
+  if (texture)
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uGrain = { value: texture };
+      shader.vertexShader =
+        'varying vec3 blockPos;\n' +
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+      #ifdef USE_INSTANCING
+        blockPos=(instanceMatrix*vec4(transformed,1.)).xyz;
+      #else
+        blockPos=transformed;
+      #endif`,
+        );
+      shader.fragmentShader =
+        'varying vec3 blockPos;\nuniform sampler2D uGrain;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+      vec2 p=vec2(blockPos.x+blockPos.z*0.23,blockPos.y-blockPos.z);
+      float grain=texture2D(uGrain,p*vec2(0.36,0.28)).g;
+      float fleck=texture2D(uGrain,p.yx*1.43).g;
+      diffuseColor.rgb *= clamp(0.72 + 1.34*grain+0.65*fleck,0.68,1.36);
+      #ifdef USE_INSTANCING
+        // Cool shadows between pools of sunshine on the lane.
+        float pool = sin(p.x*1.6+p.y*0.67)+0.52*cos(p.x*3.4-p.y+grain*4.0);
+        float sun = smoothstep(-0.6,0.45,pool);
+        vec3 tint=mix(vec3(0.37,0.46,0.67),vec3(1.16,1.05,0.94),sun);
+        float top=smoothstep(-0.16,0.0,blockPos.y);
+        diffuseColor.rgb *= mix(vec3(0.52,0.63,0.84),tint,top);
+        diffuseColor.rgb *= 0.58+0.42*smoothstep(-3.8,-0.5,blockPos.z);
+      #endif`,
+        );
+    };
+  applyStylized(mat, { rimStrength: paved ? 0.025 : 0.075, wrap: paved ? 0.17 : 0.25 });
+  return mat;
+}
+
 /** Stagger the joints and vary the glaze without baking thousands of individual meshes. */
 function pave(root: Group, start: number, end: number, rng: Rng) {
   const stone = new RoundedBoxGeometry(1, 0.36, 0.68, 1, 0.052);
   paint(stone, '#ffffff');
   heightShade(stone, -0.18, 0.15, 0.46);
-  const mat = kitMaterial('pavement', { vertexColors: true, roughness: 0.64, rim: 0.035 });
+  const mat = streetMaterial(true);
   const matrix = new Matrix4();
   const color = new Color();
   for (let left = start; left < end; left += 16) {
@@ -43,10 +91,12 @@ function pave(root: Group, start: number, end: number, rng: Rng) {
       const tone = wall
         ? '#5a5574'
         : row === 0
-          ? '#e4b286'
+          ? left < 205
+            ? '#df9f67'
+            : '#aa8392'
           : left < 205
             ? '#d59e79'
-            : '#8c86a0';
+            : '#6b6595';
       for (let x = left; x < right;) {
         let w = rng.range(0.78, 1.45);
         if (right - x < w + 0.46) w = right - x;
@@ -71,6 +121,30 @@ export function buildNeighborhood(level: LevelDef) {
   const root = new Group();
   const rng = new Rng(325);
   const shadow = contactShadow(0.77);
+  // Screen-facing warm falloff also works on the low preset without bloom.
+  const haloGeo = new PlaneGeometry(1, 1, 14, 14);
+  paint(haloGeo, '#ffffff');
+  const pos = haloGeo.getAttribute('position');
+  const glowColors = haloGeo.getAttribute('color');
+  for (let i = 0; i < pos.count; i++) {
+    const f = Math.max(0, 1 - 2 * Math.hypot(pos.getX(i), pos.getY(i))) ** 3;
+    glowColors.setXYZ(i, 1.75 * f, 0.51 * f, 0.09 * f);
+  }
+  const haloMat = new MeshBasicMaterial({
+    vertexColors: true,
+    blending: AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  function halo(x: number, y: number, z: number, w: number, h: number, flat = false) {
+    const mesh = new Mesh(haloGeo, haloMat);
+    mesh.layers.set(FX_LAYER);
+    mesh.position.set(x, y, z);
+    mesh.scale.set(w, h, 1);
+    if (flat) mesh.rotation.x = -Math.PI / 2;
+    root.add(mesh);
+  }
   function shade(x: number, z: number, size: number) {
     const mesh = shadow.clone();
     mesh.scale.set(size, 1, size * 0.72);
@@ -103,6 +177,8 @@ export function buildNeighborhood(level: LevelDef) {
     add(new BoxGeometry(w, h, d), color, x, y, z, lit);
   }
   function lantern(x: number, y: number, z: number) {
+    halo(x, y, z + 0.25, x > 200 ? 2.1 : 1.43, x > 200 ? 2.5 : 1.72);
+    if (y < 2) halo(x, 0.013, z + 0.29, 3.8, 3.7, true);
     // A hot paper center fading to vermilion at the ribs and caps.
     const paper = new SphereGeometry(0.24, 16, 16).scale(1, 1.32, 1);
     add(paper, '#ff6433', x, y, z, true);
@@ -120,7 +196,15 @@ export function buildNeighborhood(level: LevelDef) {
       add(new CylinderGeometry(0.15, 0.15, 0.085, 10), beam, x, y + side * 0.29, z);
       add(new CylinderGeometry(0.21, 0.21, 0.028, 12), gold, x, y + side * 0.17, z, true);
     }
-    box(x, y - 0.42, z, 0.065, 0.2, 0.065, gold);
+    for (let i = -1; i <= 1; i++)
+      add(
+        new CylinderGeometry(0.011, 0.021, 0.15, 6).rotateZ(i * 0.18),
+        i === 0 ? gold : red,
+        x + i * 0.027,
+        y - 0.419,
+        z,
+      );
+    add(new SphereGeometry(0.045, 10, 6), gold, x, y - 0.35, z, true);
   }
 
   // A curved apron of barrel tiles below a flat, walkable ridge.
@@ -183,16 +267,20 @@ export function buildNeighborhood(level: LevelDef) {
           continue;
         }
         box(cx, y, z + 0.03, step - 0.32, 1.55, 0.12, beam);
-        box(
-          cx,
-          y,
-          z + 0.1,
-          step - 0.46,
-          1.37,
-          0.04,
-          rng.next() < 0.5 ? '#fda856' : '#ffcf81',
-          true,
-        );
+        const pane = new PlaneGeometry(step - 0.46, 1.37, 8, 8);
+        add(pane, rng.next() < 0.5 ? '#ff992e' : '#ffc365', cx, y, z + 0.12, true);
+        const coords = pane.getAttribute('uv');
+        const colors = pane.getAttribute('color');
+        for (let k = 0; k < coords.count; k++) {
+          const d = Math.hypot(coords.getX(k) - 0.5, coords.getY(k) - 0.41);
+          const hot = Math.max(0, 1 - 1.45 * d);
+          colors.setXYZ(
+            k,
+            0.48 + 1.36 * hot,
+            colors.getY(k) * (0.32 + 1.33 * hot),
+            0.025 + 0.22 * hot * hot,
+          );
+        }
         for (const offset of [-1, 0, 1]) {
           box(cx + (offset * (step - 0.46)) / 4, y, z + 0.14, 0.045, 1.4, 0.04, beam);
           box(cx, y + offset * 0.34, z + 0.14, step - 0.4, 0.045, 0.04, beam);
@@ -202,6 +290,20 @@ export function buildNeighborhood(level: LevelDef) {
     }
     for (let i = 1; i <= floors; i++) roof(x, (h * i) / floors, z + 0.46, w);
     for (const side of [-1, 1]) lantern(x + side * (w / 2 - 0.42), h - 0.74, z + 0.32);
+  }
+
+  function blossom(x: number, y: number, z: number, r: number, color: string) {
+    for (let i = 0; i < 5; i++) {
+      const a = i * Math.PI * 0.4;
+      add(
+        new SphereGeometry(1, 6, 4).scale(0.43 * r, 0.59 * r, 0.22 * r).rotateZ(a),
+        color,
+        x - Math.sin(a) * r * 0.55,
+        y + Math.cos(a) * r * 0.55,
+        z,
+      );
+    }
+    add(new SphereGeometry(0.31 * r, 7, 4), '#ffc55b', x, y, z + 0.24 * r);
   }
 
   function pot(x: number, z: number, s: number) {
@@ -234,17 +336,17 @@ export function buildNeighborhood(level: LevelDef) {
       const dx = radius * Math.cos(angle),
         dz = radius * Math.sin(angle);
       const leaf = new SphereGeometry(1, 7, 5)
-        .scale(0.11 * s, h, 0.084 * s)
+        .scale(0.135 * s, h, 0.036 * s)
         .rotateZ((-radius * 2.2) / s)
         .rotateY(-angle);
       add(leaf, i % 3 === 0 ? '#a7bc42' : '#309764', x + dx, 0.57 * s + h * 0.45, z + dz);
-      if (i % 3 === 1)
-        add(
-          new SphereGeometry(0.102 * s, 8, 6),
-          i % 2 ? '#ff6b78' : '#ffbf35',
-          x + dx * 1.45,
-          0.6 * s + h,
-          z + dz * 1.45,
+      if (i % 2 === 1)
+        blossom(
+          x + dx * 1.41,
+          0.54 * s + h,
+          z + dz * 1.41,
+          0.127 * s,
+          i % 3 ? '#ff5677' : '#fff6c4',
         );
     }
   }
@@ -280,7 +382,20 @@ export function buildNeighborhood(level: LevelDef) {
       );
     }
     box((left + right) / 2, h - 0.24, 0.45, right - left, 0.22, 0.26, beam);
+    const rope = new CatmullRomCurve3([
+      new Vector3(0.33, 0.41, 0),
+      new Vector3((right - left) / 2, 0.1, 0),
+      new Vector3(right - left - 0.33, 0.41, 0),
+    ]);
+    add(new TubeGeometry(rope, 18, 0.032, 7), '#f9c37c', left, h, -1.31);
     for (const x of [left + 0.33, right - 0.33]) {
+      add(
+        new BoxGeometry(0.15, 1.24, 0.18).rotateZ(x < left + 1 ? -0.73 : 0.73),
+        '#864632',
+        x + (x < left + 1 ? 0.42 : -0.42),
+        h - 0.62,
+        0.46,
+      );
       for (const z of [-1.31, 0.56]) {
         const top = z > 0 ? h - 0.16 : h + 0.61;
         add(new CylinderGeometry(0.146, 0.19, top + 2, 12), '#945133', x, top / 2 - 1, z);
@@ -310,8 +425,11 @@ export function buildNeighborhood(level: LevelDef) {
         box(x, -3.13, -1.2, w, 5.74, 5.01, '#262237');
         box(x, -0.37, 1.36, w, 0.055, 0.03, '#aa734d');
       } else if (maxY > 0) {
-        box(x, 12, -1, w, 36, 4, beam);
-        for (let i = 0; i < 8; i++) box(x, 0.3 + i * 2.6, -1, w + 0.04, 0.32, 4.15, red);
+        shop(x, 6.6, 0.88, w);
+        box(x, -3, -1, w, 6, 4, beam);
+        const edge = x < 0 ? maxX : minX;
+        for (let i = 0; i < 9; i++) box(edge, 1.33, -2.24 + i * 0.35, 0.11, 2.66, 0.26, beam);
+        lantern(edge, 2.33, 1.32);
       }
       continue;
     }
@@ -323,6 +441,7 @@ export function buildNeighborhood(level: LevelDef) {
     roof(x, maxY, 0.58, w);
     for (const post of [minX + 0.36, maxX - 0.36]) {
       box(post, maxY * 0.5 - 0.46, -2, 0.2, maxY + 0.92, 0.24, red);
+      for (const h of [0.16, 0.42, maxY - 0.76]) box(post, h, -2, 0.24, 0.067, 0.28, gold);
       box(post, maxY - 0.5, -2, 0.33, 0.24, 0.33, gold);
       add(new BoxGeometry(0.15, 0.15, 1.96).rotateX(-0.54), beam, post, maxY - 0.83, -1.22);
       if (maxY > 2.2) lantern(post, maxY - 0.73, -0.46);
@@ -336,6 +455,94 @@ export function buildNeighborhood(level: LevelDef) {
     if (x > 210 && x < 270) crate(x, -1.95);
     else pot(x, -2.1, 1.13);
     pot(x + 0.84, -1.69, rng.range(0.55, 0.86));
+  }
+
+  // Trailing vines break up the cutaway edge. Keep foliage below the play surface.
+  for (let x = 0.3; x < 319; x += rng.range(3.2, 7.4)) {
+    if (x > 75 && x < 127) continue;
+    const vines = rng.int(2, 7);
+    const hue = rng.next() < 0.5 ? '#359077' : '#7eab42';
+    for (let j = 0; j < vines; j++) {
+      const base = x + 0.21 * j;
+      const n = rng.int(3, 16);
+      const offset = rng.range(-0.14, 0.12);
+      for (let i = 0; i < n; i++) {
+        const side = i % 2 ? 1 : -1;
+        const dx = base + side * 0.056 + 0.08 * Math.sin(i * 0.53 + j);
+        const dy = -0.29 + offset - i * 0.072;
+        const size = rng.range(0.82, 1.19) - (i / n) * 0.54;
+        const leaf = new SphereGeometry(1, 7, 4)
+          .scale(0.083 * size, 0.142 * size, 0.04)
+          .rotateZ(side * rng.range(0.34, 1.14));
+        add(leaf, rng.next() < 0.57 ? '#236055' : hue, dx, dy, 1.56 + 0.03 * j);
+        if (rng.next() < 0.105) blossom(dx, dy, 1.76, rng.range(0.06, 0.106), '#ffb4bc');
+      }
+    }
+  }
+
+  // The cherry boughs are behind the play lane, so even the tallest jumps stay clear.
+  for (const [x, y, dir] of [
+    [0, 3.2, 1],
+    [74, 3.5, -1],
+    [129, 3.4, 1],
+    [278, 4.3, -1],
+    [287, 3.7, 1],
+    [305, 4.96, -1],
+  ] as const) {
+    const z = -4.4;
+    const branch = new CatmullRomCurve3([
+      new Vector3(0, -y - 0.8, 0),
+      new Vector3(0.18 * dir, -1, 0),
+      new Vector3(1.28 * dir, 0.39, 0),
+      new Vector3(2.82 * dir, 0.8, 0),
+      new Vector3(3.73 * dir, 1.45, 0),
+    ]);
+    add(
+      taperTube(branch, (t) => 0.24 * (1 - t) ** 0.78),
+      '#572832',
+      x,
+      y,
+      z,
+    );
+    for (let j = 0; j < 10; j++) {
+      const start = branch.getPoint(0.42 + 0.056 * j);
+      const end = start
+        .clone()
+        .add(
+          new Vector3(dir * rng.range(-1.22, 0.88), rng.range(0.41, 1.8), rng.range(-0.7, 0.5)),
+        );
+      const twig = new CatmullRomCurve3([
+        start,
+        start
+          .clone()
+          .lerp(end, 0.7)
+          .add(new Vector3(0.2, 0, 0)),
+        end,
+      ]);
+      add(
+        taperTube(twig, (t) => 0.086 * (1 - t), { tubular: 10, radial: 6 }),
+        '#64323a',
+        x,
+        y,
+        z,
+      );
+      for (let k = 0; k < 16; k++) {
+        const dx = rng.range(-0.72, 0.72),
+          dy = rng.range(-0.25, 0.25) - dx * dx * 0.36;
+        const shade = dy > 0 ? '#ffd7dc' : dy < -0.15 ? '#cc5082' : '#ff89a9';
+        const bx = x + end.x + dx,
+          by = y + end.y + dy,
+          bz = z + end.z + rng.range(-0.23, 0.23);
+        add(
+          new SphereGeometry(rng.range(0.14, 0.29), 8, 6).scale(1, 0.72, 1),
+          shade,
+          bx,
+          by,
+          bz,
+        );
+        if (k % 2 === 0) blossom(bx, by - 0.072, bz + 0.22, rng.range(0.08, 0.16), '#ffccda');
+      }
+    }
   }
 
   // Catenaries frame the shopping streets. Leave the canal and skyline open.
@@ -405,15 +612,15 @@ export function buildNeighborhood(level: LevelDef) {
       y,
       -4.8,
     );
-  const material = kitMaterial('town', { vertexColors: true, rim: 0.08 });
+  const material = streetMaterial(false);
   const glow = new MeshBasicMaterial({ vertexColors: true });
   for (const { frame, lights } of blocks.values()) {
     if (frame.length) {
-      const mesh = new Mesh(mergeParts(frame), material);
+      const mesh = new Mesh(mergeParts(frame, { indexed: true }), material);
       mesh.castShadow = mesh.receiveShadow = true;
       root.add(mesh);
     }
-    if (lights.length) root.add(new Mesh(mergeParts(lights), glow));
+    if (lights.length) root.add(new Mesh(mergeParts(lights, { indexed: true }), glow));
   }
   return { root, terrain };
 }

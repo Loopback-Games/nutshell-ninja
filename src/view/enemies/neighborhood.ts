@@ -10,6 +10,7 @@ import {
   type BufferGeometry,
 } from 'three';
 import type { AlleyCat, Pigeon, Raccoon } from '../../sim/enemies/neighborhood';
+import { contactShadow } from '../kit/shade';
 import { mergeParts, paint } from '../kit/shared';
 import { applyStylized } from '../materials';
 import { addOutline } from '../outline';
@@ -189,6 +190,7 @@ export class NeighborView {
   private readonly rig = new Group();
   private readonly face: Mesh;
   private readonly eyes: ToonEye[] = [];
+  private readonly shadow = contactShadow();
   private readonly appendages: Mesh[] = [];
   private readonly tail: Mesh | null;
   private readonly snack: Mesh | null;
@@ -199,7 +201,9 @@ export class NeighborView {
   constructor(kind: Neighbor['kind'], outlines: boolean) {
     const bird = kind === 'pigeon';
     const cat = kind === 'cat';
-    this.root.add(this.rig);
+    this.root.add(this.rig, this.shadow);
+    this.shadow.scale.set(bird ? 0.72 : 1.3, 1, 0.64);
+    this.shadow.position.y = 0.036;
     applyStylized(this.coat, { rimStrength: 0.24, rimColor: new Color('#ffddaf') });
     const part = (name: string, generate: () => BufferGeometry) => {
       const obj = new Mesh(shared(kind + name, generate), this.coat);
@@ -216,7 +220,7 @@ export class NeighborView {
     if (this.snack) this.rig.add(this.snack);
     for (const side of sides) {
       const eye = new ToonEye({
-        radius: bird ? 0.081 : 0.112,
+        radius: bird ? 0.086 : 0.121,
         iris: cat ? '#39ac86' : '#cf6c1f',
         irisSize: 0.8,
         pupil: 0.6,
@@ -225,7 +229,7 @@ export class NeighborView {
       eye.root.position.set(
         bird ? 0.09 : 0.192,
         bird ? 0.032 : 0.04,
-        side * (bird ? 0.133 : 0.207),
+        side * (bird ? 0.133 : cat ? 0.207 : 0.249),
       );
       this.eyes.push(eye);
       this.face.add(eye.root);
@@ -255,11 +259,13 @@ export class NeighborView {
     const low = a.state === 'crouch' || a.state === 'rummage';
     const down = a.state === 'ko' || a.stunned > 0;
     const dive = a.state === 'dive' || a.state === 'pounce';
-    this.root.position.set(x, y, 0);
+    // Keep Hazel visible when a pounce or dive crosses her silhouette.
+    this.root.position.set(x, y, -0.44);
+    this.shadow.visible = a.body.grounded || a.state === 'perch';
     this.rig.rotation.y = a.facing === 1 ? -0.26 : Math.PI + 0.26;
     this.rig.scale.y = ease(
       this.rig.scale.y,
-      down ? 0.38 : low ? 0.67 : 1 + 0.034 * Math.sin(5 * t),
+      down ? 0.38 : low ? 0.78 : 1 + 0.034 * Math.sin(5 * t),
       19,
       dt,
     );
@@ -269,7 +275,8 @@ export class NeighborView {
       19,
       dt,
     );
-    this.face.rotation.z = down ? -0.5 : low ? 0.18 : 0.06 * Math.sin(6 * t);
+    this.face.scale.y = 1 / Math.sqrt(this.rig.scale.y);
+    this.face.rotation.z = down ? -0.5 : low ? 0.12 : 0.06 * Math.sin(6 * t);
     if (this.tail)
       this.tail.rotation.z = dive
         ? 0.82

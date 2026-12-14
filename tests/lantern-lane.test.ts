@@ -1,16 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { lanternLane } from '../src/levels/lantern-lane';
 import { phaseStartHealth } from '../src/sim/boss/badger';
+import { AlleyCat, Pigeon } from '../src/sim/enemies/neighborhood';
 import { runResults } from '../src/sim/results';
 import { Sim } from '../src/sim/sim';
 import { validateLevel } from '../src/sim/validate';
 import { record, routeBot } from './helpers/bots';
-import { Pad } from './helpers/pad';
+import { arena, Pad } from './helpers/pad';
 
 describe('Lantern Lane', () => {
+  it('uses the neighborhood roster and a different panorama for each district', () => {
+    expect(new Set(lanternLane.enemies.map((e) => e.kind))).toEqual(
+      new Set(['cat', 'pigeon', 'raccoon']),
+    );
+    expect(lanternLane.sections.map((s) => s.mood)).toEqual([
+      'shops',
+      'canal',
+      'roofs',
+      'market',
+      'courtyard',
+    ]);
+  });
+
   it('has a valid route, checkpoints, pickups and arena', () => {
     expect(validateLevel(lanternLane)).toEqual([]);
   }, 60_000);
+
+  it('keeps the berry trail clear of each enemy’s starting pose', () => {
+    for (const enemy of lanternLane.enemies) {
+      const overlap = lanternLane.pickups.filter(
+        (p) => p.kind === 'berry' && p.y === enemy.y + 0.5 && Math.abs(p.x - enemy.x) < 1,
+      );
+      expect(overlap, JSON.stringify(enemy)).toEqual([]);
+    }
+  });
 
   it('can collect all five scrolls and beat Sable on Story using only player inputs', () => {
     const navigate = routeBot(lanternLane);
@@ -34,6 +57,50 @@ describe('Lantern Lane', () => {
     expect(sim.arenaLocked).toBeNull();
     expect(sim.bossDefeated).toBe(true);
     expect(runResults(sim).stats.defeated).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('Neighborhood encounters', () => {
+  it('warns before an alley cat springs and holds its direction through the jump', () => {
+    const sim = new Sim(arena([{ kind: 'cat', x: 4, y: 0 }]), 'normal', 1);
+    const pad = new Pad(sim);
+    expect(pad.run(20)).toContain('hiss');
+    const cat = sim.actors[0];
+    if (!(cat instanceof AlleyCat)) throw new Error('missing cat');
+    expect(cat.state).toBe('crouch');
+    expect(cat.attacks(sim)).toEqual([]);
+    sim.player.body.x = 6;
+    pad.run(45);
+    expect(cat.state).toBe('pounce');
+    expect(cat.body.vx).toBeLessThan(0);
+    expect(cat.attacks(sim)[0]?.parryable).toBe(true);
+  });
+
+  it('sends the pigeon back to its perch after a dive', () => {
+    const sim = new Sim(arena([{ kind: 'pigeon', x: 4, y: 2 }]), 'normal', 1);
+    const pad = new Pad(sim);
+    const bird = sim.actors[0];
+    if (!(bird instanceof Pigeon)) throw new Error('missing pigeon');
+    expect(pad.run(90)).toContain('coo');
+    expect(bird.state).toBe('flutter');
+    pad.run(66);
+    expect(bird.state).toBe('dive');
+    sim.player.body.x = 16;
+    pad.run(360);
+    expect(bird.state).toBe('perch');
+    expect(bird.body).toMatchObject({ x: 4, y: 2 });
+  });
+
+  it('lets Hazel parry a raccoon’s arcing persimmon back to the thrower', () => {
+    const sim = new Sim(arena([{ kind: 'raccoon', x: 5, y: 0 }]), 'normal', 1);
+    const pad = new Pad(sim);
+    const hp = sim.actors[0]?.health ?? 0;
+    expect(pad.run(66)).toContain('toss');
+    expect(sim.projectiles[0]?.kind).toBe('persimmon');
+    expect(sim.projectiles[0]?.body.vy).toBeGreaterThan(0);
+    expect(pad.run(180, (t) => (t % 5 === 0 ? ['block'] : []))).toContain('parry');
+    expect(sim.player.health).toBe(sim.player.maxHealth);
+    expect(sim.actors[0]?.health).toBeLessThan(hp);
   });
 });
 

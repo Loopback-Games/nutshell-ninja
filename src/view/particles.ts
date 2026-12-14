@@ -24,7 +24,7 @@ import {
 import { Rng } from '../sim/rng';
 import { FX_LAYER } from './post';
 
-export type ParticleKind = 'leaves' | 'pollen' | 'fireflies';
+export type ParticleKind = 'leaves' | 'petals' | 'pollen' | 'fireflies';
 
 /** Particles live in a box around the camera target and wrap at its edges. */
 const BOX = { x: 15, yLo: -3, yHi: 9, zLo: -7, zHi: 3 };
@@ -75,7 +75,7 @@ export class Particles {
           rng.range(BOX.zLo, BOX.zHi),
         ),
         v:
-          kind === 'leaves'
+          kind === 'leaves' || kind === 'petals'
             ? new Vector3(rng.range(0.2, 0.7), -rng.range(0.4, 0.9), rng.range(-0.1, 0.1))
             : kind === 'pollen'
               ? new Vector3(rng.range(-0.08, 0.15), rng.range(0.02, 0.12), 0)
@@ -85,7 +85,7 @@ export class Particles {
         rot: new Euler(rng.range(0, 6), rng.range(0, 6), rng.range(0, 6)),
       });
     }
-    if (kind === 'leaves') {
+    if (kind === 'leaves' || kind === 'petals') {
       const leaf = new PlaneGeometry(0.1, 0.19, 2, 4);
       const vertices = leaf.getAttribute('position');
       for (let i = 0; i < vertices.count; i++) {
@@ -93,6 +93,7 @@ export class Particles {
         const x = vertices.getX(i) * (1 - (y / 0.095) ** 2);
         vertices.setXYZ(i, x, y, Math.abs(x) * 0.42 + y * y * 2);
       }
+      if (kind === 'petals') leaf.scale(0.73, 0.5, 0.72);
       leaf.computeVertexNormals();
       const mat = new MeshStandardMaterial({
         color: '#ffffff',
@@ -100,7 +101,11 @@ export class Particles {
         roughness: 0.8,
       });
       const inst = new InstancedMesh(leaf, mat, count);
-      const palette = ['#c9822f', '#d9a23a', '#8fae3c', '#b5542b'].map((c) => new Color(c));
+      const palette = (
+        kind === 'petals'
+          ? ['#ff95ba', '#ffe0e1', '#ffbed9', '#ff7289']
+          : ['#c9822f', '#d9a23a', '#8fae3c', '#b5542b']
+      ).map((c) => new Color(c));
       for (let i = 0; i < count; i++)
         inst.setColorAt(i, palette[rng.int(0, palette.length)] ?? new Color('#c9822f'));
       inst.frustumCulled = false;
@@ -140,7 +145,8 @@ export class Particles {
     const c = this.centre;
     this.motes.forEach((mo, i) => {
       const sway = Math.sin(this.time * 1.3 + mo.phase);
-      mo.p.x += (mo.v.x + (this.kind === 'leaves' ? sway * 0.5 : sway * 0.05)) * dt;
+      mo.p.x +=
+        (mo.v.x + (this.object instanceof InstancedMesh ? sway * 0.5 : sway * 0.05)) * dt;
       mo.p.y += mo.v.y * dt;
       mo.p.z += mo.v.z * dt;
       // Keep each mote inside the box around the camera (relative coordinates wrap).

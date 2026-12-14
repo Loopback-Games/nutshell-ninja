@@ -40,7 +40,7 @@ const colliders: LevelDef['colliders'] = [
   oneway(193, 198, 6),
   oneway(202, 206, 3),
 
-  // Night market. A short rooftop detour above the beetles, then a final climb.
+  // Night market. A short rooftop detour above the alley cats, then a final climb.
   oneway(219, 224, 2),
   oneway(226, 232, 4),
   oneway(234, 238, 6.5),
@@ -97,8 +97,8 @@ const path: [number, number][] = [
 ];
 const spots = path.map(([x, y]) => ({ x, y }));
 const at = (kind: PickupKind, x: number, y: number) => ({ kind, x, y: y + 0.5 });
-const trail = (x: number, y: number, count: number) =>
-  Array.from({ length: count }, (_, i) => at('berry', x + i * 1.2, y));
+const trail = (x: number, y: number, count: number, spacing = 1.2) =>
+  Array.from({ length: count }, (_, i) => at('berry', x + i * spacing, y));
 
 export const lanternLane: LevelDef = {
   id: 'lantern-lane',
@@ -121,21 +121,24 @@ export const lanternLane: LevelDef = {
   pickups: [
     ...trail(5, 0, 4),
     ...trail(11, 2, 4),
-    ...trail(19, 4, 5),
+    ...trail(19, 4, 5, 1),
     at('scroll', 21, 7),
     at('nunchaku', 30, 5.5),
-    ...trail(33, 5.5, 5),
+    ...trail(32, 5.5, 3),
+    ...trail(37.2, 5.5, 2, 1),
     ...trail(42, 2, 3),
-    ...trail(50, 4, 5),
+    ...trail(49, 4, 3),
+    ...trail(54.5, 4, 2),
     at('acorn', 63, 1.8),
     at('shurikens', 72, 0),
     ...trail(80, 0.4, 3),
-    ...trail(88, 1.6, 3),
+    ...trail(87.7, 1.6, 2, 1),
+    at('berry', 91.3, 1.6),
     ...trail(95, 4, 2),
     at('scroll', 102, 6.5),
     at('bombPuffball', 109, 5),
     ...trail(97, 0.7, 3),
-    ...trail(105, 0.4, 3),
+    ...trail(104.65, 0.4, 3, 1),
     ...trail(114, 1.6, 2),
     ...trail(121, 0.4, 2),
     at('acorn', 128, 0),
@@ -145,18 +148,23 @@ export const lanternLane: LevelDef = {
     at('scroll', 157, 12),
     ...trail(162, 9, 3),
     ...trail(167, 3, 3),
-    ...trail(173, 6, 3),
+    ...trail(172.6, 6, 2, 1),
+    at('berry', 176.3, 6),
     at('bombPinecone', 181, 9),
-    ...trail(184, 9, 5),
-    ...trail(194, 6, 3),
+    ...trail(182.5, 9, 3, 1),
+    ...trail(187.5, 9, 2),
+    ...trail(193.6, 6, 2, 1),
+    at('berry', 197.3, 6),
     at('acorn', 204, 3),
     at('shurikens', 215, 0),
     ...trail(220, 2, 3),
-    ...trail(227, 4, 4),
+    ...trail(226.7, 4, 4, 1),
     at('scroll', 236, 6.5),
     at('acorn', 245, 0),
-    ...trail(249, 2.5, 3),
-    ...trail(256, 5, 6),
+    ...trail(248.6, 2.5, 2, 1),
+    at('berry', 252.3, 2.5),
+    ...trail(255.6, 5, 5, 1),
+    at('berry', 262.4, 5),
     at('scroll', 267, 7.5),
     at('bombChestnut', 272, 0),
     at('acorn', 274, 0),

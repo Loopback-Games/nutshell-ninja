@@ -40,8 +40,13 @@ export function panoramaWindow(section: Section, cam: PerspectiveCamera, aspect:
   );
   const w = Math.min(0.99, (0.92 * cam.aspect) / aspect);
   const h = (w * aspect) / cam.aspect;
-  const x = (1 - w) * (0.18 + 0.64 * progress);
-  const y = (1 - h) * (0.33 + 0.42 * MathUtils.clamp(cam.position.y / 18, 0, 1));
+  const x =
+    (1 - w) * (section.mood === 'courtyard' ? 0.45 + 0.48 * progress : 0.18 + 0.64 * progress);
+  const y =
+    (1 - h) *
+    (section.mood === 'courtyard'
+      ? 0.9
+      : 0.33 + 0.42 * MathUtils.clamp(cam.position.y / 18, 0, 1));
   return { x, y, w, h };
 }
 
@@ -68,6 +73,8 @@ export class Backdrops {
           transparent: true,
           depthWrite: false,
         });
+        // Give the distant facades a little atmospheric perspective behind the actors.
+        if (rows === 1) mat.defines = { LANE_PANORAMA: 1 };
         // A soft edge moves across the vista as we walk between sections.
         // Only a narrow strip mixes two landscapes at once.
         mat.onBeforeCompile = (shader) => {
@@ -86,6 +93,11 @@ export class Backdrops {
               '#include <map_fragment>',
               `
           #include <map_fragment>
+          #ifdef LANE_PANORAMA
+            float haze=1.0-smoothstep(0.24,0.85,vMapUv.y);
+            vec3 farColor=texture2D(map,vMapUv,0.95*haze).rgb;
+            diffuseColor.rgb=mix(farColor,vec3(0.15,0.155,0.235),0.21*haze);
+          #endif
           diffuseColor.a = smoothstep(1.0, 1.35, panoramaX + opacity * 1.35);
         `,
             );

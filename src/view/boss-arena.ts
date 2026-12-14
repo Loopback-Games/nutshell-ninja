@@ -1,5 +1,6 @@
 import {
   AdditiveBlending,
+  BoxGeometry,
   CatmullRomCurve3,
   CircleGeometry,
   ConeGeometry,
@@ -24,7 +25,7 @@ import { applyStylized } from './materials';
 import { FX_LAYER } from './post';
 
 const UP = new Vector3(0, 1, 0);
-/** Seconds for the bramble walls to grow in or wither away. */
+/** Seconds for the arena boundaries to close or open. */
 const WALL_GROW = 0.5;
 
 /** A tall thorny vine standing on y=0, as high as the sim's vine hazard. */
@@ -81,10 +82,31 @@ export class ArenaView {
   constructor(
     private readonly parent: Object3D,
     arena: Box,
+    courtyard = false,
   ) {
     const rng = new Rng(4242);
     for (const edge of [arena.minX, arena.maxX]) {
       const inward = edge === arena.minX ? 1 : -1;
+      if (courtyard) {
+        const parts: BufferGeometry[] = [];
+        for (let i = 0; i < 11; i++) {
+          const z = 1 - i * 0.46;
+          parts.push(
+            paint(new BoxGeometry(0.25, 4.3, 0.33).translate(0, 2.15, z), '#b43428'),
+            paint(new BoxGeometry(0.3, 0.16, 0.37).translate(0, 4.28, z), '#ffb34f'),
+          );
+        }
+        for (const h of [0.48, 3.81])
+          parts.push(paint(new BoxGeometry(0.36, 0.22, 5.2).translate(0, h, -1.3), '#592636'));
+        const gate = new Mesh(
+          mergeParts(parts),
+          new MeshStandardMaterial({ vertexColors: true }),
+        );
+        gate.position.set(edge - inward * 0.18, arena.minY, 0);
+        gate.castShadow = true;
+        this.walls.add(gate);
+        continue;
+      }
       for (let i = 0; i < 16; i++) {
         const clump = makeBramble(rng, rng.range(1.6, 2.6));
         clump.position.set(
